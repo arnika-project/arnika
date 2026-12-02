@@ -105,7 +105,7 @@ The following are **in scope** for security reports:
 ### Inter-Peer Key ID Exchange (TCP Channel)
 
 - Spoofing, replay attacks, or tampering with key IDs transmitted over the Arnika TCP channel
-- Missing or misconfigured mTLS (`CERTIFICATE`, `PRIVATE_KEY`, `CA_CERTIFICATE`)
+  (plain TCP in v1, see [Inter-Peer Channel](#inter-peer-channel))
 
 ### PQC Key File
 
@@ -167,16 +167,31 @@ Key implications for security:
   window and passed directly to the kernel via Netlink. Any path that causes the PSK to be logged
   or written to disk is a high-severity finding.
 
-### mTLS for Inter-Peer Channel
+### Inter-Peer Channel
 
-Mutual TLS is strongly recommended for the inter-peer TCP channel used to exchange QKD key IDs.
-Running without mTLS (`CERTIFICATE`, `PRIVATE_KEY`, `CA_CERTIFICATE` not configured) is only
-acceptable in isolated lab environments.
+In v1 the inter-peer channel used to exchange QKD key IDs is **plain TCP without encryption or
+authentication** (`LISTEN_ADDRESS` / `SERVER_ADDRESS`). It carries only key IDs, never key
+material, but anyone who can reach `LISTEN_ADDRESS` can inject key IDs and disrupt the PSK
+rotation. Bind `LISTEN_ADDRESS` to a dedicated interface and restrict it with a firewall to the
+peer's address only.
 
 ### KMS Endpoint Security
 
 The KMS (ETSI GS QKD 014) endpoint must be accessed over HTTPS with valid certificates in
 production. Using `http://` for `KMS_URL` in production is a security misconfiguration.
+
+`CERTIFICATE`, `PRIVATE_KEY` and `CA_CERTIFICATE` configure mTLS towards the KMS and are only
+used if all three are set. The KMS server certificate is always verified (TLS 1.2 minimum):
+against `CA_CERTIFICATE` when configured, otherwise against the system CA store. Certificate
+verification cannot be disabled (fixed in v1.0.1, GHSA-rc6v-5rmx-w5mv).
+
+### PQC Key File
+
+If `PQC_PSK_FILE` is set, Arnika refuses to start when the file does not exist, is empty, or is
+accessible by group or others (any of the mode bits `0077` set). A PQC key that decodes to zero
+bytes at runtime is treated as unusable. This prevents a silent downgrade from hybrid QKD+PQC to
+QKD-only (fixed in v1.0.1, GHSA-rc6v-5rmx-w5mv). With Rosenpass, set `UMask=0077` on the
+Rosenpass service so `key_out` keeps these permissions.
 
 ### Hybrid Key Derivation
 
@@ -205,14 +220,17 @@ mode are in scope.
 - [ ] Host is hardened with MAC (AppArmor or SELinux) to restrict Arnika's Netlink access to the
   `wireguard` genetlink family only
 - [ ] `KMS_URL` uses `https://` with a trusted, validated certificate
-- [ ] `CERTIFICATE`, `PRIVATE_KEY`, and `CA_CERTIFICATE` are configured for mTLS between Arnika
-  peers
-- [ ] `PQC_PSK_FILE` has permissions `0600` and is owned by the Arnika process user
+- [ ] `CERTIFICATE`, `PRIVATE_KEY`, and `CA_CERTIFICATE` are configured for mTLS towards the KMS
+- [ ] The inter-peer TCP port (`LISTEN_ADDRESS`) is reachable only from the Arnika peer
+  (firewall)
+- [ ] `PQC_PSK_FILE` has permissions `0600` and is owned by the Arnika process user (group/other
+  access is rejected at startup)
 - [ ] The KMS mock (`tools/kms`) is **not** deployed or reachable in production
 - [ ] WireGuard `INTERVAL` and Arnika `INTERVAL` are aligned (recommended: `120s`)
-- [ ] Go version `>= 1.22` (recommended: latest `1.24.x`) is used
+- [ ] Go version `>= 1.24.13` (as required by `go.mod`) is used
 - [ ] Dependency integrity is verified via `go.sum` before building from source
-- [ ] Arnika logs are monitored for PSK injection failures or fallback-to-zero-PSK events —
+- [ ] Arnika logs are monitored for `[ERROR]` / `[STOP]` events (PSK injection failures, random
+  PSK set to invalidate the session) and `[WARNING]` fallbacks from QKD+PQC to QKD only —
   these indicate loss of quantum protection
 - [ ] Process is isolated with `ProtectSystem=strict`, `PrivateTmp=true`, and
   `NoNewPrivileges=true` in the systemd unit

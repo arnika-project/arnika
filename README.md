@@ -41,17 +41,20 @@ The approach of combining symmetric keys from Quantum Key Distribution (QKD) and
 The setup supports 3 operational modes, A, B, and C
 * (A) ... QKD mode
 * (B) ... PQC mode
-* (C) ... QKD+PQC hyprid mode
+* (C) ... QKD+PQC hybrid mode
+
+> [!NOTE]
+> Arnika v1 always needs a QKD key from the KMS; a PSK is never derived from the PQC key alone. PQC is used in combination with QKD (C), see [Modes](#modes).
 
 Regardless of the selected mode, WireGuard always receives a single 256bit (32byte) key as PSK which is used for WireGuard internal `MixKeyAndHash()` using **HKDF**.
 
-_Figure 3_ shows the key path of 2 interconnected sites for the hyprid mode (C) (QKD+PQC). In this scenario, the **KEY-CONTROL function** serves as a control entity, responsible for obtaining a **key** and transferring it to the encryption function (WireGuard).
+_Figure 3_ shows the key path of 2 interconnected sites for the hybrid mode (C) (QKD+PQC). In this scenario, the **KEY-CONTROL function** serves as a control entity, responsible for obtaining a **key** and transferring it to the encryption function (WireGuard).
 
 
 ![QKD | PQC functions post-quantum secure VPN, Figure 3](img/QKD-PQC-functions_post-quantum-secure-VPN.png)
 <br/>_Figure 3_
 
-The QKD key is obtained via ETSI014 from the QKDs embedded KMS and the PQC key is obtained via API or pointer/filedescriptor from a source such as **Rosenpass** or an alternative/already existing PQC function/implementation.
+The QKD key is obtained via ETSI014 from the QKDs embedded KMS and the PQC key is read from a file (`PQC_PSK_FILE`) written by a source such as **Rosenpass** or an alternative/already existing PQC function/implementation. Arnika reads the first line of this file on every key rotation and expects a base64 encoded key (as written by Rosenpass `key_out`).
 
 
 Subsequently, the **KEY-CONTROL function** uses the **QKD key** and **PQC key** by using a **HKDF HMAC Key Derivation Function** with SHA3-256 as the hash function, to derive a single key from the two input keys (QKD, PQC).
@@ -91,7 +94,7 @@ Rosenpass is optional, Arnika can run without Rosenpass / PQC, then it will run 
 
 ### golang version
 
-Version >1.22 => `golang-1.22`
+Go `1.24.13` or newer (see `go.mod`).
 
 
 # Limitations
@@ -104,6 +107,9 @@ Version >1.22 => `golang-1.22`
 > A race condition may occur if **ARNIKA** is started in development environments on the same host at _exactly_ the same time.
 > This is intentional and a consequence of the simple yet robust state mechanism.
 > This will be changed in an upcoming major release and it has no impact on production and can be avoided by starting both with a random delay and using the recommended interval values.
+> To reduce this race, a node with an odd `ARNIKA_ID` delays its first key request by `INTERVAL/2`; give the two peers one odd and one even `ARNIKA_ID`.
+>
+> The WireGuard interface (`WIREGUARD_INTERFACE`) must contain **only** the peer given in `WIREGUARD_PEER_PUBLIC_KEY`. If any other peer is configured on that interface, setting the PSK fails.
 >
 
 ---
@@ -113,26 +119,29 @@ Version >1.22 => `golang-1.22`
 
 ## Ubuntu 22.04.x
 
+Arnika requires Go `1.24.13` or newer (`go.mod`). Install the official release from [go.dev/dl](https://go.dev/dl/):
+
 ```bash
-apt install golang-1.22
-export PATH=/usr/lib/go-1.22/bin/:$PATH
+wget https://go.dev/dl/go1.24.13.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.24.13.linux-amd64.tar.gz
+export PATH=/usr/local/go/bin:$PATH
 ```
 
 ```shell
 $ go version
-go version go1.22.2 linux/amd64
+go version go1.24.13 linux/amd64
 ```
 
 
 
 > [!CAUTION]
-> The default golang version shipped with Ubuntu 22.04 is outdated and does not meet the requirements. Install and use `golang-1.22` instead.
+> The default golang version shipped with Ubuntu 22.04 is outdated and does not meet the requirements.
 > ```shell
 > $ apt install golang-go
 > $ go version
 > go version go1.18.1 linux/amd64
 > $ make build
-> /home/arnika/arnika/go.mod:3: invalid go version '1.22.1': > must match format 1.23
+> /home/arnika/arnika/go.mod:4: invalid go version '1.24.13': must match format 1.23
 > ```
 
 
@@ -198,10 +207,8 @@ PQC key provider:        DISABLED
 WireGuard Interface:      qcicat0
 WireGuard Peer PublicKey: ****************=
 ============================
-2026/01/22 18:04:40.628630 [INFO] MASTER[9999] [REQ] request QKD key from http://localhost:8080/api/v1/keys/CONSA
+2026/01/22 18:04:40.628630 [INFO] ARNIKA[9999] deferring initial master attempt by 5s (ArnikaID 9999 is odd)
 2026/01/22 18:04:40.629081 [INFO] ARNIKA[9999] TCP server started on 127.0.0.1:9999
-2026/01/22 18:04:40.635236 [INFO] MASTER[9999] [SND] send key_id ffffffff-fe92-4fdc-bef3-c0cdc73ff774 to 127.0.0.1:9998
-2026/01/22 18:04:40.636669 [INFO] MASTER[9999] [OK] PSK configured on WireGuard interface: qcicat0 for peer: ****************=
 2026/01/22 18:04:43.399193 [INFO] BACKUP[9999] [RCV] received key_id ffffffff-bcec-4858-838e-623c79eabf61 from 127.0.0.1:58905
 2026/01/22 18:04:43.399195 [INFO] BACKUP[9999] [REQ] request QKD key for key_id ffffffff-bcec-4858-838e-623c79eabf61 from http://localhost:8080/api/v1/keys/CONSA
 2026/01/22 18:04:43.399760 [INFO] BACKUP[9999] [OK] PSK configured on WireGuard interface: qcicat0 for peer: ****************=
@@ -223,7 +230,7 @@ The result is a single binary `kms` located in the new created subdirecory `tool
 > **kms** aka `mock` is designed to test **Arnika**, it is **NOT** a full featured ETSI014 Simulator.
 >
 > pseudo values are used, if adoption is required please consider change the source code:
-> * listening port is `8080`
+> * listening address is `:8080` (all interfaces), can be changed with the `LISTEN` environment variable (see [KMS.md](KMS.md))
 > * `http` only
 > * `CONSA` and `CONSB` as **SAE**
 > * `key` and `key_ID`
@@ -289,24 +296,57 @@ build/arnika
 
 Arnika must be configured via environment variables, following are available:
 
-| Variable                  | Description                                                                                                  | Example                                  |
-|---------------------------|--------------------------------------------------------------------------------------------------------------|------------------------------------------|
-| LISTEN_ADDRESS            | IP address and port where Arnika listens for incoming connections                                            | 127.0.0.1:9998                           |
-| SERVER_ADDRESS            | IP address and port of the remote Arnika peer to connect to                                                  | 127.0.0.1:9998                           |
-| CERTIFICATE               | File path to the TLS certificate used for secure communication                                               | /etc/ssl/certs/arnika.crt                |
-| PRIVATE_KEY               | File path to the private key corresponding to the TLS certificate                                            | /etc/ssl/private/arnika.key              |
-| CA_CERTIFICATE            | File path to the CA certificate bundle for verifying peer certificates                                       | /etc/ssl/certs/ca-bundle.crt             |
-| KMS_HTTP_TIMEOUT          | Timeout duration for HTTP requests to the KMS (ETSI014)                                                      | 10s                                      |
-| KMS_URL                   | URL endpoint of the ETSI014 QKD Key Management System                                                        | https://localhost:8080/api/v1/keys/CONSA |
-| KMS_BACKOFF_MAX_RETRIES   | Maximum number of retry attempts for failed KMS requests                                                     | 5                                        |
-| KMS_BACKOFF_BASE_DELAY    | Initial delay before retrying a failed KMS request (exponential backoff applies)                             | 100ms                                    |
-| KMS_RETRY_INTERVAL        | Time interval between retry attempts after a failed KMS key request                                          | 60s                                      |
-| INTERVAL                  | Interval between regular key requests to the KMS; should align with WireGuard rekey interval                 | 120s                                     |
-| WIREGUARD_INTERFACE       | Name of the WireGuard network interface to configure                                                         | qcicat0                                  |
-| WIREGUARD_PEER_PUBLIC_KEY | Public key of the WireGuard peer for secure association                                                      | 8978940b-fb48-4ebf-ad7d-ca36a987fc32     |
-| PQC_PSK_FILE              | File path containing the PQC-generated preshared key (from Rosenpass or similar)                             | /rosenpass/pqc.psk                       |
-| MODE                      | Operation mode: "QkdAndPqcRequired", "AtLeastQkdRequired", "AtLeastPqcRequired", or "EitherQkdOrPqcRequired" | AtLeastQkdRequired                       |
-| ARNIKA_ID                 | Optional identifier (up to 5 digits); defaults to LISTEN_PORT; used for logging and identification           | 9998                                     |
+| Variable                  | Default                       | Description                                                                                                                       | Example                                      |
+|---------------------------|-------------------------------|-----------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------|
+| LISTEN_ADDRESS            | **required**                  | IP address and port where Arnika listens for incoming key_ids from the peer (TCP)                                                  | 127.0.0.1:9998                               |
+| SERVER_ADDRESS            | **required**                  | IP address and port of the remote Arnika peer to connect to (TCP)                                                                 | 127.0.0.1:9999                               |
+| KMS_URL                   | **required**                  | Base URL of the ETSI014 QKD Key Management System, Arnika appends `/enc_keys?number=1&size=256` and `/dec_keys?key_ID=<key_id>`   | https://localhost:8080/api/v1/keys/CONSA     |
+| WIREGUARD_INTERFACE       | **required**                  | Name of the WireGuard network interface to configure                                                                              | qcicat0                                      |
+| WIREGUARD_PEER_PUBLIC_KEY | **required**                  | Public key (base64) of the WireGuard peer that receives the PSK                                                                   | xTIBA5rboUvnH4htodjb6e697QjLERt1NAB4mZqp8Dg= |
+| CERTIFICATE               | (none)                        | File path to the client certificate for mTLS towards the KMS                                                                      | /etc/ssl/certs/arnika.crt                    |
+| PRIVATE_KEY               | (none)                        | File path to the private key of the KMS client certificate                                                                        | /etc/ssl/private/arnika.key                  |
+| CA_CERTIFICATE            | (none)                        | File path to the CA certificate used to verify the KMS server certificate                                                         | /etc/ssl/certs/ca-bundle.crt                 |
+| KMS_HTTP_TIMEOUT          | 10s                           | Timeout duration for HTTP requests to the KMS (ETSI014)                                                                           | 10s                                          |
+| KMS_BACKOFF_MAX_RETRIES   | 5                             | Maximum number of retry attempts for failed KMS requests                                                                          | 5                                            |
+| KMS_BACKOFF_BASE_DELAY    | 100ms                         | Initial delay before retrying a failed KMS request (exponential backoff applies)                                                  | 100ms                                        |
+| KMS_RETRY_INTERVAL        | INTERVAL/2                    | Time until the next key request after all retries of a KMS key request failed                                                     | 60s                                          |
+| INTERVAL                  | 10s                           | Interval between regular key requests to the KMS; should align with WireGuard rekey interval                                      | 120s                                         |
+| PQC_PSK_FILE              | (none, PQC disabled)          | File path containing the PQC-generated preshared key (from Rosenpass or similar), see note below                                  | /rosenpass/pqc.psk                           |
+| MODE                      | AtLeastQkdRequired            | Operation mode: "QkdAndPqcRequired", "AtLeastQkdRequired", "AtLeastPqcRequired", or "EitherQkdOrPqcRequired"                      | AtLeastQkdRequired                           |
+| ARNIKA_ID                 | port of LISTEN_ADDRESS        | Numeric identifier (up to 5 digits) used in log prefixes; an odd ID delays the first key request by INTERVAL/2                    | 9998                                         |
+
+Durations use Go syntax (e.g. `100ms`, `10s`, `2m`). Arnika exits at startup if a required variable is missing or a value is invalid.
+
+> [!NOTE]
+> **KMS TLS:** `CERTIFICATE`, `PRIVATE_KEY` and `CA_CERTIFICATE` are only used for the HTTPS connection to the KMS, and only if **all three** are set. The KMS server certificate is always verified (TLS 1.2 or newer): against `CA_CERTIFICATE` if the three variables are set, otherwise against the system CA store.
+>
+> **PQC_PSK_FILE:** at startup the file must exist, must not be empty and must not be accessible by group or others (e.g. `chmod 600`), otherwise Arnika refuses to start. The first line must contain a base64 encoded key.
+
+### Modes
+
+A PSK is only set after a QKD key has been retrieved from the KMS. If `PQC_PSK_FILE` is set, the QKD key and the PQC key are combined with HKDF (SHA3-256). `MODE` decides what happens if the PQC key cannot be used (file not readable, not valid base64 or empty):
+
+| MODE                   | PQC_PSK_FILE        | PQC key not usable                         |
+|------------------------|---------------------|--------------------------------------------|
+| AtLeastQkdRequired     | optional            | QKD key is used as PSK                     |
+| EitherQkdOrPqcRequired | optional            | QKD key is used as PSK                     |
+| QkdAndPqcRequired      | required at startup | random PSK is set (invalidates the session) |
+| AtLeastPqcRequired     | required at startup | random PSK is set (invalidates the session) |
+
+If a key round fails after the QKD key was retrieved (PQC key required but not usable, key derivation or WireGuard configuration failed), Arnika sets a random PSK on the peer, so the WireGuard session is invalidated instead of continuing with an old or weaker key. If the KMS cannot be reached, no PSK is changed in that round.
+
+### Operation
+
+Both Arnika peers run the same binary, there is no fixed primary. Every `INTERVAL` each node requests a new key from the KMS (`enc_keys`), sends its key_id over plain TCP to `SERVER_ADDRESS` (newline terminated, the peer answers `ACK`) and sets the PSK. A node that received a key_id from its peer since the last tick skips its own request for that interval, fetches the key by key_id (`dec_keys`) and sets the same PSK. If a KMS request fails after all retries, the next attempt is made after `KMS_RETRY_INTERVAL`.
+
+The inter-peer TCP channel is neither encrypted nor authenticated; it only carries key_ids. Restrict access to `LISTEN_ADDRESS` (see [SECURITY.md](SECURITY.md)).
+
+### Command line flags
+
+| Flag                  | Description                  |
+|-----------------------|------------------------------|
+| `-version`, `-v`      | print version and exit       |
+| `-help`               | print usage and exit         |
 
 
 ---

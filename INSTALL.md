@@ -41,7 +41,7 @@ This guide provides step-by-step instructions for manually installing the Arnika
 - Pre-generated Wireguard keys for both hosts (private keys, public keys, and PSK)
 - (Optional) Rosenpass keys for PQC mode
 - (Optional) KMS certificates for KMS mode
-- Arnika version v0.2.2 (current stable version)
+- Arnika version v1.0.1 (current stable v1 release)
 
 ## Ubuntu System Configuration
 
@@ -262,6 +262,8 @@ Perform these steps on both Alice and Bob servers:
    [Service]
    Type=simple
    ExecStart=/opt/rosenpass/bin/rosenpass exchange-config /opt/rosenpass/rp.toml
+   # key_out must not be readable by group/others, Arnika refuses to start otherwise
+   UMask=0077
    Restart=on-failure
 
    [Install]
@@ -292,8 +294,9 @@ Perform these steps on both Alice and Bob servers:
 2. Download and extract the KMS simulator:
 
    ```bash
-   wget https://github.com/arnika-project/arnika/releases/download/v0.2.1/kms-v0.2.1_linux_arm64.tar.gz -O /tmp/kms.tar.gz
+   wget https://github.com/arnika-project/arnika/releases/download/v1.0.1/kms-v1.0.1-linux-amd64.tar.gz -O /tmp/kms.tar.gz
    sudo tar -xzf /tmp/kms.tar.gz -C /opt/kms
+   sudo mv /opt/kms/kms-linux-amd64 /opt/kms/kms
    ```
 
 3. Create a symlink to the binary:
@@ -312,6 +315,7 @@ Perform these steps on both Alice and Bob servers:
 
    [Service]
    Type=simple
+   Environment=LISTEN=127.0.0.1:8080
    ExecStart=/opt/kms/kms
    Restart=on-failure
 
@@ -342,8 +346,9 @@ Perform these steps on both Alice and Bob servers:
 2. Download and extract Arnika:
 
    ```bash
-   wget https://github.com/arnika-project/arnika/releases/download/v0.2.2/arnika-v0.2.2_linux_amd64.tar.gz -O /tmp/arnika.tar.gz
+   wget https://github.com/arnika-project/arnika/releases/download/v1.0.1/arnika-v1.0.1-linux-amd64.tar.gz -O /tmp/arnika.tar.gz
    sudo tar -xzf /tmp/arnika.tar.gz -C /opt/arnika
+   sudo mv /opt/arnika/arnika-linux-amd64 /opt/arnika/arnika
    ```
 
 3. Create a symlink to the binary:
@@ -378,6 +383,8 @@ Perform these steps on both Alice and Bob servers:
    ```bash
    sudo tee /opt/arnika/arnika.env > /dev/null << EOF
    INTERVAL="120s"
+   # even ARNIKA_ID: Alice sends the first key_id, Bob (odd) waits INTERVAL/2
+   ARNIKA_ID="2"
    LISTEN_ADDRESS="<ALICE_IP>:9999"
    SERVER_ADDRESS="<BOB_IP>:9999"
    CERTIFICATE="/opt/arnika/kms_certs/arnika-alice.crt"
@@ -386,15 +393,17 @@ Perform these steps on both Alice and Bob servers:
    KMS_URL="https://<ALICE_KMS_SERVER>:7000/api/v1/keys/arnika-bob"
    WIREGUARD_INTERFACE="qcicat0"
    WIREGUARD_PEER_PUBLIC_KEY="<BOB_WIREGUARD_PUBLIC_KEY>"
-   # Uncomment if using PQC mode:
-   PQC_PSK_FILE="/opt/rosenpass/key_out/pqc_psk"
+   # Uncomment if using PQC mode (file must exist, be non-empty and have mode 0600):
+   # PQC_PSK_FILE="/opt/rosenpass/key_out/pqc_psk"
    EOF
    ```
 
    **For Bob**:
    ```bash
    sudo tee /opt/arnika/arnika.env > /dev/null << EOF
-   INTERVAL="137s"  # Alice-Interval 120s + Alice KMS HTTP timeout 10s + Safety 7s => prevent flapping
+   # Alice-Interval 120s + Alice KMS HTTP timeout 10s + Safety 7s => prevent flapping
+   INTERVAL="137s"
+   ARNIKA_ID="1"
    LISTEN_ADDRESS="<BOB_IP>:9999"
    SERVER_ADDRESS="<ALICE_IP>:9999"
    CERTIFICATE="/opt/arnika/kms_certs/arnika-bob.crt"
@@ -403,8 +412,8 @@ Perform these steps on both Alice and Bob servers:
    KMS_URL="https://<BOB_KMS_SERVER>:7000/api/v1/keys/arnika-alice"
    WIREGUARD_INTERFACE="qcicat0"
    WIREGUARD_PEER_PUBLIC_KEY="<ALICE_WIREGUARD_PUBLIC_KEY>"
-   # Uncomment if using PQC mode:
-   PQC_PSK_FILE="/opt/rosenpass/key_out/pqc_psk"
+   # Uncomment if using PQC mode (file must exist, be non-empty and have mode 0600):
+   # PQC_PSK_FILE="/opt/rosenpass/key_out/pqc_psk"
    EOF
    ```
 
@@ -554,7 +563,7 @@ Perform these steps on both Alice and Bob servers:
    tmux new -d -s kms '/opt/kms/kms' \;
 
    # Arnika
-   tmux new -d -s arnika 'env \$(cat /opt/arnika/arnika.env | xargs) /opt/arnika/arnika' \;
+   tmux new -d -s arnika 'env \$(grep -v "^ *#" /opt/arnika/arnika.env | xargs) /opt/arnika/arnika' \;
 
    # WG watch
    tmux new -d -s wg 'wg-watch.sh' \;
