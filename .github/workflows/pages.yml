@@ -6,6 +6,7 @@ on:
     paths:
       - "site/**"
       - "docs/archify/*.html"
+      - "img/Arnika-logo-tr11024.png"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -32,6 +33,7 @@ jobs:
           cp -R site/. _site/
           cp docs/archify/*.html _site/diagrams/
           cp favicon.ico _site/
+          mkdir -p _site/img && cp img/Arnika-logo-tr11024.png _site/img/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
