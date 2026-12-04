@@ -113,9 +113,11 @@ Non-2xx responses become errors carrying the method, path, status and the first
 Guarded by `//go:build wireguard_mikrotik`. It is the *only* place this
 backend's environment variables are read, which keeps the shared
 `config.Config` transport-agnostic. It builds an `*http.Client` with
-`MinVersion: tls.VersionTLS12`, constructs the repository, and wraps it in a
-`KeyWriterService`. Every mandatory setting is validated at startup, so a
-misconfiguration fails immediately rather than at the first rotation.
+`MinVersion: tls.VersionTLS12` that honours `https_proxy`/`no_proxy`,
+constructs the repository, and wraps it in a `KeyWriterService`. Every
+mandatory setting is validated at startup, so a misconfiguration fails
+immediately rather than at the first rotation. The router itself is first
+contacted at the first PSK write.
 
 Because this file defines `getKeyWriterService`, and
 [`wire_wireguard_netlink.go`](../wire_wireguard_netlink.go) defines the same symbol under
@@ -488,6 +490,8 @@ A veth shows `I` (inactive) until a container runs on it — expected.
 /container/envs/add list=arnikaenv key=PRIVATE_KEY    value="/arnika-certs/client.key"
 
 # --- peer coordination and rotation ---
+# the same secret on both nodes, from: openssl rand -base64 32
+/container/envs/add list=arnikaenv key=ARNIKA_PSK     value="<SHARED_ARNIKA_PSK>"
 # the BACKUP sets only LISTEN_ADDRESS, the PRIMARY only SERVER_ADDRESS
 /container/envs/add list=arnikaenv key=LISTEN_ADDRESS value="0.0.0.0:9000"
 /container/envs/add list=arnikaenv key=INTERVAL       value="60s"
@@ -511,9 +515,10 @@ And these must be **identical** on both nodes:
 
 | Env var | Meaning |
 | --- | --- |
-| `ARNIKA_PSK` | Shared secret authenticating and encrypting the peer channel. Must be set — with it unset the channel keys derive from the empty string and provide no protection |
+| `ARNIKA_PSK` | Shared secret authenticating and encrypting the peer channel, at least 32 bytes. Arnika refuses to start without it. Like `MIKROTIK_PASSWORD`, it is visible in `/container/envs/print` |
 | `INTERVAL` | The PRIMARY rotates and the BACKUP expects a key ID on wall-clock interval boundaries, so differing intervals drift the two nodes apart |
 | `MODE` | Both sides must agree on which key sources are mandatory |
+| `PQC_ENABLED`, `PQC_ROUND_INTERVAL` | The PQC key agreement (on by default) runs between the two nodes |
 
 ### Step 5 — Create and start
 
@@ -547,7 +552,7 @@ And these must be **identical** on both nodes:
 ```
 
 ```text
-arnika: [INFO] PRIMARY[2] [OK] PSK configured on WireGuard interface: wg1 for peer: uUD5lB2Ze5oi…=
+arnika: level=INFO msg="PSK configured on WireGuard interface" role=backup iface=wg1 peer=uUD5lB2Ze5oi…=
 ```
 
 The PSK must be present and 44 characters — base64 of 32 bytes:

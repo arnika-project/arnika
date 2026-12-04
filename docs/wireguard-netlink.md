@@ -73,8 +73,9 @@ Each `SetPSK` call:
    **`UpdateOnly: true`** and the new `PresharedKey`.
 
 `UpdateOnly: true` is the important flag: it means Arnika will **modify an
-existing peer only** and never create one. A peer that is not already
-configured is silently left alone rather than added.
+existing peer only** and never create one. A peer that is not configured is
+never added: step 2 returns `peer with public key … not found on interface …`,
+which Arnika logs as a failed PSK write.
 
 When no valid key material is available, `KeyWriterService.InvalidateTunnel`
 generates a fresh random 32-byte PSK and sends it through `SetPSK`. The adapter
@@ -294,6 +295,8 @@ Restart=on-failure
 # only the capability needed to reconfigure the WireGuard device
 AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
+# lets mlockall keep key material out of swap
+LimitMEMLOCK=infinity
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -318,7 +321,7 @@ journalctl -u arnika -f
 ```
 
 ```text
-[INFO] PRIMARY[9999] [OK] PSK configured on WireGuard interface: qcicat0 for peer: uUD5lB2Ze5oi…=
+level=INFO msg="PSK configured on WireGuard interface" role=primary iface=qcicat0 peer=uUD5lB2Ze5oi…=
 ```
 
 `wg show` deliberately hides the value:
@@ -362,9 +365,10 @@ directly testable — the logic corrected in
 [#42](https://github.com/arnika-project/arnika/pull/42) is exactly the kind of
 thing a table test pins down cheaply.
 
-Until then, the adapter is only exercised end to end by the containerlab
-integration job in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml),
-which builds the default binary and verifies key injection between two nodes.
+Until then, the adapter is only exercised end to end by the Docker lab in
+[`ci/e2e`](../ci/e2e/) (`make test-e2e`, also run by the `test` job in
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), which builds the
+default binary and verifies key injection between two nodes.
 The ordinary suite still compiles and vets the file:
 
 ```bash

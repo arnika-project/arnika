@@ -1,6 +1,9 @@
 # Product Requirements Document: PQC Transport Reliability
 
-- **Status:** Draft
+- **Status:** Implemented on `main` (startup validation in `config.Parse`, the bounded QKD queue in
+  `transport/server.go`, the calculated budget in `transport/budget.go`, stale-key baseline reset
+  in `pqchpke.publish`). Kept as the design record; the current behaviour is documented in
+  [`CODEFLOW.md`](../CODEFLOW.md) and [`pqc-hpke.md`](pqc-hpke.md).
 - **Scope:** PQC key lifetime, UDP dispatch, peer rate limiting, and clock rollback recovery
 - **Related components:** [`config/config.go`](../config/config.go), [`transport/server.go`](../transport/server.go), [`transport/ratelimiter.go`](../transport/ratelimiter.go), [`repositories/pqchpke/pqchpke.go`](../repositories/pqchpke/pqchpke.go)
 

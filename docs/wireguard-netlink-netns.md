@@ -14,7 +14,7 @@ This is the single document for the `wireguard-netlink-netns` module. For the ge
 | **Kind** | Key writer (sink) |
 | **Build tag** | `wireguard_netlink_netns` |
 | **Adapter** | [`repositories/wgnetlink/netns.go`](../repositories/wgnetlink/netns.go) |
-| **Tests** | _no unit tests_, only integration tests in `ci/namespaces` ran by the CI |
+| **Tests** | _no unit tests_, only the container lab in [`ci/namespaces`](../ci/namespaces/) (`clab-ci-netns.yaml`) |
 | **Wiring** | [`wire_wireguard_netlink_netns.go`](../wire_wireguard_netlink_netns.go) |
 | **Target** | A **local** WireGuard interface in a network namespace |
 | **Transport** | `wgctrl` over netlink inside the namespace |
@@ -26,7 +26,7 @@ This is the single document for the `wireguard-netlink-netns` module. For the ge
 
 ## How the Module Works
 
-Same as [`wireguard-netlink`](wireguard-netlink.md), but executes inside a network namespace. Uses `containernetworking/plugins/pkg/ns` to enter the namespace and then delegates to `WireguardNetlinkRepository`.
+Same as [`wireguard-netlink`](wireguard-netlink.md), but executes inside a network namespace. On every `SetPSK` call it opens the namespace at `WIREGUARD_NETNS_PATH` with `containernetworking/plugins/pkg/ns`, creates a `wgnetlink.Repository` inside it, delegates the write to it and closes both again. An empty `WIREGUARD_NETNS_PATH` is a startup error.
 
 ---
 
@@ -62,7 +62,7 @@ make build BUILD_TAGS=wireguard_netlink_netns
 
 ## Part 4 — Run
 
-Arnika must start after the interface and namespace exist. Requires `CAP_NET_ADMIN` and `CAP_SYS_ADMIN` (for namespace operations).
+Arnika must start after the interface and namespace exist. Requires `CAP_NET_ADMIN` and `CAP_SYS_ADMIN` (for namespace operations). In a systemd unit, do not set `RestrictNamespaces=true`: it blocks the `setns` call this writer depends on.
 
 ---
 

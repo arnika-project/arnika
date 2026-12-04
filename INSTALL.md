@@ -27,8 +27,9 @@ and **Bob** joined by a single WireGuard tunnel.
 - A shared Arnika peer secret (`ARNIKA_PSK`) — one value used on **both** hosts, generated with
   `openssl rand -base64 32`. It is mandatory and must be at least 32 bytes: Arnika refuses to
   start otherwise, and a chosen passphrase is not acceptable
-- (Optional) PQC keys for PQC mode
-- (Optional) KMS certificates for KMS mode
+- (Optional) KMS client certificates, if your KMS requires mutual TLS
+- Clocks synchronised by NTP on both hosts (set up below): rotation runs on wall-clock interval
+  boundaries
 - Build tools to compile Arnika from source: `git`, `make` and a **Go 1.26+** toolchain — see
   [Build from Source](#build-from-source)
 
@@ -165,13 +166,11 @@ Run on both Alice and Bob:
 
 ## PQC key provider Installation
 
-> [!NOTE]
-> Only required for Post-Quantum Cryptography (PQC) mode.
-
-**No external PQC provider is required.** Arnika agrees the PQC key with its peer itself, using
+**Nothing to install — no external PQC provider is required.** Arnika agrees the PQC key with its peer itself, using
 HPKE (RFC 9180) over the socket it already binds: no daemon to install, no key on disk, no extra
 port. It is **enabled by default** on both peers — see
-[`docs/pqc-hpke.md`](docs/pqc-hpke.md). Set `PQC_ENABLED="false"` to run QKD-only.
+[`docs/pqc-hpke.md`](docs/pqc-hpke.md). To run QKD-only, set `PQC_ENABLED="false"` together with
+`MODE="AtLeastQkdRequired"`; the default `MODE=QkdAndPqcRequired` refuses to start without PQC.
 
 Earlier releases read the key via file from an external PQC provider, configured with
 `PQC_PSK_FILE`. That mechanism has been removed; the variable is ignored.
@@ -362,9 +361,10 @@ Run on both Alice and Bob:
   KMS_URL="https://<ALICE_KMS_SERVER>:7000/api/v1/keys/arnika-bob"
   WIREGUARD_INTERFACE="qcicat0"
   WIREGUARD_PEER_PUBLIC_KEY="<BOB_WIREGUARD_PUBLIC_KEY>"
-  # The PQC key agreement is on by default; uncomment to run QKD-only
+  # The PQC key agreement is on by default; uncomment both to run QKD-only
   # (must match on both peers):
   #PQC_ENABLED="false"
+  #MODE="AtLeastQkdRequired"
   EOF
 
   sudo chmod 600 /opt/arnika/arnika.env
@@ -384,9 +384,10 @@ Run on both Alice and Bob:
   KMS_URL="https://<BOB_KMS_SERVER>:7000/api/v1/keys/arnika-alice"
   WIREGUARD_INTERFACE="qcicat0"
   WIREGUARD_PEER_PUBLIC_KEY="<ALICE_WIREGUARD_PUBLIC_KEY>"
-  # The PQC key agreement is on by default; uncomment to run QKD-only
+  # The PQC key agreement is on by default; uncomment both to run QKD-only
   # (must match on both peers):
   #PQC_ENABLED="false"
+  #MODE="AtLeastQkdRequired"
   EOF
 
   sudo chmod 600 /opt/arnika/arnika.env
@@ -434,8 +435,9 @@ Run on both Alice and Bob:
 
   > [!NOTE]
   > This unit runs Arnika as `root`, which is acceptable for a lab or PoC. For production, add a
-  > dedicated service user with `AmbientCapabilities=CAP_NET_ADMIN` and the isolation directives
-  > from the hardening snippet in [`SECURITY.md`](SECURITY.md).
+  > dedicated service user with `AmbientCapabilities=CAP_NET_ADMIN`, `LimitMEMLOCK=infinity` (so
+  > key material stays out of swap) and the isolation directives from the hardening snippet in
+  > [`SECURITY.md`](SECURITY.md).
 
 - Enable and start the Arnika service:
 
@@ -724,8 +726,9 @@ tmux attach -t <session>   # kms, arnika, wg or ping
   sudo wg show qcicat0 preshared-keys
   ```
 
-  An all-zero value means the PSK was never installed — the tunnel is running without quantum
-  protection.
+  `(none)` means the PSK was never installed — the tunnel is running without quantum
+  protection. The value must change every interval; compare a digest of it on both hosts rather
+  than the key itself (see [`docs/wireguard-netlink.md`](docs/wireguard-netlink.md#confirm-the-psk-is-rotating)).
 
 - Test connectivity between Alice and Bob:
 

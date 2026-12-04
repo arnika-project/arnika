@@ -23,7 +23,7 @@ provider: no external daemon, no key on disk, no new port.
 
 | Property | Value |
 | --- | --- |
-| Kind | Key reader (unmanaged) |
+| Kind | Key reader; keys named by round number (see [`KEYCONTROL.md`](../KEYCONTROL.md#key-readers-compile-time-selected-via-build-tags)) |
 | Exchange | 3 messages, 2 round trips, 5 datagrams per round |
 | Selection | Runtime, via `PQC_ENABLED`, **enabled by default** |
 | Build tag | _(none, the sole PQC backend, always compiled)_ |
@@ -37,7 +37,7 @@ provider: no external daemon, no key on disk, no new port.
 
 ## How the Module Works
 
-One round per interval, **three messages, two round trips**:
+One round per `PQC_ROUND_INTERVAL`, **three messages, two round trips**:
 
 ```text
 initiator -> responder   pubKey        2 frames, 1007 + 872 bytes on the wire
@@ -242,7 +242,7 @@ Requirements:
 | --- | --- | --- | --- |
 | `PQC_ENABLED` | ➖ | `true` | The PQC key agreement. **On by default**: set `false` to run QKD-only |
 | `PQC_ROUND_INTERVAL` | ➖ | `INTERVAL` | Period of one agreement round |
-| `PQC_MAX_KEY_AGE` | ➖ | `2 × PQC_ROUND_INTERVAL` | Staleness threshold; one round of loss tolerance. **Must be longer than `PQC_ROUND_INTERVAL`** — a shorter value makes the key stale during every healthy round, so it is rejected at startup with both durations in the error, and `NewPQCHPKERepository` enforces the same invariant |
+| `PQC_MAX_KEY_AGE` | ➖ | `2 × PQC_ROUND_INTERVAL` | Staleness threshold; one round of loss tolerance. **Must be longer than `PQC_ROUND_INTERVAL`** — a shorter value makes the key stale during every healthy round, so it is rejected at startup with both durations in the error, and `pqchpke.NewRepository` enforces the same invariant |
 | `PQC_ROUND_TIMEOUT` | ➖ | `INTERVAL / 4` | Per-round deadline. **Must be shorter than `PQC_ROUND_INTERVAL`**, or rounds would overlap; this is rejected at startup |
 
 These must be **identical on both peers**: `PQC_ENABLED`, `PQC_ROUND_INTERVAL`
@@ -327,7 +327,7 @@ The startup banner reports the agreement settings:
 PQC key agreement:        ENABLED (pqc-hpke)
 PQC round interval:       2m0s
 PQC round timeout:        30s
-PQC max key age:          4m0s
+PQC max key age:          4m0s (2.0 x round interval)
 ```
 
 A successful round logs:
@@ -354,7 +354,8 @@ sudo wg show qcicat0 preshared-keys
 5. Restart **both peers together.** A peer running the new build cannot
    authenticate one running an older build: the envelope now derives its HMAC
    key per direction.
-6. Watch for `PQC-HPKE[…] [OK] round … agreed a fresh PQC key` on both ends.
+6. Watch for `msg="round agreed a fresh PQC key"` on both ends (`as=initiator` on the
+   PRIMARY, `as=responder` on the BACKUP).
 
 The key material the external provider wrote is no longer read. Delete the key
 files and their directory once the tunnel is confirmed working.
@@ -362,9 +363,9 @@ files and their directory once the tunnel is confirmed working.
 ## Testing the Module
 
 ```bash
-GOEXPERIMENT=runtimesecret go test ./repositories/ -run PQC -v
-GOEXPERIMENT=runtimesecret go test ./repositories/ -run PQC -race
-GOEXPERIMENT=runtimesecret go test ./repositories/ -fuzz FuzzDecodeFrame -fuzztime 60s
+GOEXPERIMENT=runtimesecret go test ./repositories/pqchpke/ -run PQC -v
+GOEXPERIMENT=runtimesecret go test ./repositories/pqchpke/ -run PQC -race
+GOEXPERIMENT=runtimesecret go test ./repositories/pqchpke/ -fuzz FuzzDecodeFrame -fuzztime 60s
 ```
 
 | Test | What it pins down |

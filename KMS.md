@@ -112,6 +112,7 @@ Content-Type for errors is `application/json`.
 | `status_extension` | Optional | Not included in response |
 | `key_ID_extension`, `key_extension`, `key_container_extension` | Optional | Not included in response |
 | SAE authentication | Required by spec | Not implemented; any client can connect |
+| Key secrecy | Keys are secret | Key material is `SHA-256(key_ID)`: anyone who sees a key ID can compute the key. Never use the simulator outside tests |
 
 ---
 
@@ -271,6 +272,7 @@ Response (`404`):
 | -------- | ------- | ---------------------------------------------------------------- |
 | `DEBUG`  | `false` | Set to `true` to enable request/response debug logging           |
 | `LISTEN` | `:8080` | Listen address in `host:port` format (e.g. `192.168.3.151:8080`) |
+| `FREEZE` | _(none)_ | `CONSA`, `CONSB` or `both` (comma-separated list accepted): requests to that SAE's endpoints are accepted but never answered, simulating a hung KMS |
 
 When `DEBUG=true`, the simulator logs full request details (method, path, query, headers, body) and full response details (status, content type, body) under the `[DEBUG]` prefix.
 
@@ -302,7 +304,7 @@ kill %1
 | 02 | GET | /status | Retrieve KMS status | §5.2, §6.1 | 200 |
 | 03 | POST | /enc\_keys | Request key with empty JSON body `{}`, defaults apply | §6.2 | 200 |
 | 04 | GET | /enc\_keys | Request key with no parameters, defaults apply | §6.2 | 200 |
-| 05 | POST | /enc\_keys?number=1&size=256 | Request key via query params on POST | §6.2 | 200 |
+| 05 | POST | /enc\_keys?number=1&size=256 | Query params on POST are ignored; the `{}` body applies defaults | §6.2 | 200 |
 | 06 | GET | /enc\_keys?number=1&size=256 | Request key via query params on GET | §6.2 | 200 |
 | 07 | GET | /enc\_keys?number=2&size=256 | Reject unsupported number=2 | §6.2 | 400 |
 | 08 | POST | /enc\_keys | Request key with full JSON body `{"number":1,"size":256}` | §6.2 | 200 |

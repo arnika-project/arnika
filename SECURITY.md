@@ -7,12 +7,13 @@
 System (KMS) via ETSI GS QKD 014 and/or Post-Quantum Cryptography (PQC). It is
 developed in the scope of the EU **EUROQCI / QCI-CAT** research program.
 
-Arnika installs the derived PSK through a **key writer** adapter. Two are shipped
+Arnika installs the derived PSK through a **key writer** adapter. Three are shipped
 (see [`KEYCONTROL.md`](KEYCONTROL.md)), and they have different security boundaries:
 
 | Key writer | Build tag | How the PSK reaches WireGuard | Security boundary |
 | --- | --- | --- | --- |
 | netlink (default) | _(none)_ / `wireguard_netlink` | Local kernel WireGuard interface via Generic Netlink (`NETLINK_GENERIC`) using `wgctrl` | Kernel Netlink socket, `CAP_NET_ADMIN` |
+| netlink in a namespace | `wireguard_netlink_netns` | Same, after entering the network namespace at `WIREGUARD_NETNS_PATH` | As netlink, plus `CAP_SYS_ADMIN` for `setns` and a trusted namespace path |
 | MikroTik | `wireguard_mikrotik` | REST API call to a remote RouterOS router over HTTPS | Authenticated TLS session to the router |
 
 Both boundaries are treated as core security boundaries throughout this policy. Where a rule
@@ -150,7 +151,6 @@ AES-256-GCM payload, see [`CODEFLOW.md`](CODEFLOW.md)):
 The following are **out of scope**:
 
 - Vulnerabilities in WireGuard itself (report to [WireGuard project](https://www.wireguard.com/))
-- Vulnerabilities in external PQC key provider
 - Vulnerabilities in the underlying QKD hardware or ETSI014-compliant KMS (report to the
   respective vendor)
 - Security issues in the Linux kernel Netlink subsystem or kernel WireGuard driver itself
@@ -341,7 +341,7 @@ Passive classification is a different matter. The envelope's type byte and 8-byt
 are authenticated but **not encrypted**, so deep packet inspection can
 still recognise Arnika traffic and distinguish its packet types. WireGuard has the same property
 with its cleartext message-type byte. The PQC agreement adds one new type value and a short burst
-of larger datagrams once per interval. Claims about this port should say _unscannable_, not
+of larger datagrams once per `PQC_ROUND_INTERVAL`. Claims about this port should say _unscannable_, not
 _unfingerprintable_.
 
 ---
@@ -379,13 +379,22 @@ _unfingerprintable_.
 - [ ] Go version `>= 1.26` is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
   (required by the `runtime/secret` memory hardening; the `Makefile` sets it already)
 - [ ] Dependency integrity is verified via `go.sum` before building from source
-- [ ] Arnika logs are monitored for PSK injection failures or fallback-to-zero-PSK events —
-  these indicate loss of quantum protection
-- [ ] `ARNIKA_PSK` is at least 32 bytes of CSPRNG output (Arnika refuses to start otherwise)
+- [ ] Arnika logs are monitored for `level=ERROR` lines, in particular
+  `configuring a random PSK to invalidate the WireGuard session` (the tunnel was cut on purpose)
+  and `failed to configure the PSK on the WireGuard interface`, and for the `level=WARN`
+  fallback lines (`falling back to the PQC key`, `falling back to the QKD key`) that mean one
+  key source is missing. Arnika never installs an all-zero PSK; `wg show <iface> preshared-keys`
+  printing `(none)` means it never installed one at all
+- [ ] The startup log shows no `process hardening incomplete` warning (otherwise grant
+  `CAP_IPC_LOCK` or `LimitMEMLOCK=infinity`, see above)
 - [ ] Process is isolated with `ProtectSystem=strict`, `PrivateTmp=true`, and
   `NoNewPrivileges=true` in the systemd unit
 
 ### Example Minimal systemd Hardening Snippet
+
+For the default netlink key writer. The MikroTik writer needs no capability (drop both
+`CAP_NET_ADMIN` lines and `AF_NETLINK`); the namespaced netlink writer also needs
+`CAP_SYS_ADMIN` and must not set `RestrictNamespaces=true`, which blocks `setns`.
 
 ```ini
 [Service]
@@ -393,6 +402,8 @@ User=arnika
 Group=arnika
 AmbientCapabilities=CAP_NET_ADMIN
 CapabilityBoundingSet=CAP_NET_ADMIN
+# keeps key material out of swap (mlockall); no capability needed
+LimitMEMLOCK=infinity
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true

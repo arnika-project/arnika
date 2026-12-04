@@ -6,7 +6,7 @@ Contributors of all experience levels are welcome, and we appreciate the time yo
 
 ## Before You Start
 
-- For anything beyond a small fix or key-reader/writer modure, open an issue or discussion first so we can agree on the
+- For anything beyond a small fix or key-reader/writer module, open an issue or discussion first so we can agree on the
   approach together. You can also reach us in the public **Matrix** room `#arnika:matrix.org`,
   on the `arnika` channel on **IRC** `irc.oftc.net`, or by mail at `arnika@unbox.at`.
 - Check existing issues and pull requests to avoid duplicate work.

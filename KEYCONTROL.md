@@ -45,8 +45,8 @@ logic.
 flowchart LR
     subgraph Readers["KEY READERS (compile-time / build tags)"]
         direction TB
-        KMS["HTTPKMSRepository<br/>(QKD / managed)<br/>tag: default / qkd_kms"]
-        PQC["PQCHPKERepository<br/>(PQC / unmanaged)<br/>tag: none, sole backend"]
+        KMS["kms.Repository<br/>(QKD / managed)<br/>tag: default / qkd_kms"]
+        PQC["pqchpke.Repository<br/>(PQC, keyed by round)<br/>tag: none, sole backend"]
         RNEW["your reader<br/>tag: qkd_yourbackend<br/>or pqc_yourbackend"]
     end
 
@@ -60,8 +60,9 @@ flowchart LR
 
     subgraph Writers["KEY WRITERS (compile-time / build tags)"]
         direction TB
-        NL["WireguardNetlinkRepository<br/>tag: default / wireguard_netlink"]
-        MT["WireguardMikrotikRepository<br/>tag: wireguard_mikrotik"]
+        NL["wgnetlink.Repository<br/>tag: default / wireguard_netlink"]
+        NS["wgnetlink.NetnsRepository<br/>tag: wireguard_netlink_netns"]
+        MT["wgmikrotik.Repository<br/>tag: wireguard_mikrotik"]
         WNEW["your writer<br/>tag: wireguard_yourbackend"]
     end
 
@@ -69,6 +70,7 @@ flowchart LR
     PQC --> RS
     RNEW --> RS
     WS --> NL
+    WS --> NS
     WS --> MT
     WS --> WNEW
 ```
@@ -108,7 +110,7 @@ signal.
 | Module | Kind | Adapter | Build tag | Platform | Document |
 | --- | --- | --- | --- | --- | --- |
 | `kms` | Reader (managed) | [`repositories/kms/kms.go`](repositories/kms/kms.go) | *(default)* / `qkd_kms` | any | *pending* — see [`KMS.md`](KMS.md) |
-| `pqc-hpke` | Reader (unmanaged) | [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) | *(none, sole PQC backend)* | any | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) |
+| `pqc-hpke` | Reader (keyed by round) | [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) | *(none, sole PQC backend)* | any | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) |
 | `wireguard-netlink` | Writer | [`repositories/wgnetlink/netlink.go`](repositories/wgnetlink/netlink.go) | *(default)* / `wireguard_netlink` | linux *(compiles elsewhere, no device)* | [`docs/wireguard-netlink.md`](docs/wireguard-netlink.md) |
 | `wireguard-netlink-netns` | Writer | [`repositories/wgnetlink/netns.go`](repositories/wgnetlink/netns.go) | `wireguard_netlink_netns` | linux | [`docs/wireguard-netlink-netns.md`](docs/wireguard-netlink-netns.md) |
 | `wireguard-mikrotik` | Writer | [`repositories/wgmikrotik/mikrotik.go`](repositories/wgmikrotik/mikrotik.go) | `wireguard_mikrotik` | any | [`docs/wireguard-mikrotik.md`](docs/wireguard-mikrotik.md) |
@@ -120,7 +122,7 @@ signal.
 | Concern | Port (service) | Adapter interface | Adapters (repositories) |
 | --- | --- | --- | --- |
 | Read keys | [`services/keyreader.go`](services/keyreader.go) `KeyReaderService` | `KeyReader`, plus the optional `KeyResolver` | [`repositories/kms/kms.go`](repositories/kms/kms.go), [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) |
-| Write keys | [`services/keywriter.go`](services/keywriter.go) `KeyWriterService` | `keyWriterRepository` (`SetPSK`) | [`repositories/wgnetlink/netlink.go`](repositories/wgnetlink/netlink.go), [`repositories/wgmikrotik/mikrotik.go`](repositories/wgmikrotik/mikrotik.go) |
+| Write keys | [`services/keywriter.go`](services/keywriter.go) `KeyWriterService` | `keyWriterRepository` (`SetPSK`) | [`repositories/wgnetlink/netlink.go`](repositories/wgnetlink/netlink.go), [`repositories/wgnetlink/netns.go`](repositories/wgnetlink/netns.go), [`repositories/wgmikrotik/mikrotik.go`](repositories/wgmikrotik/mikrotik.go) |
 
 ---
 
@@ -187,29 +189,35 @@ cannot contain dashes), while file and document names use dashes.
 
 ## Key Readers (compile-time-selected via build tags)
 
-The reader service distinguishes two flavours of source:
-
-| Flavour | Interface | Semantics | Example backend |
-| --- | --- | --- | --- |
-| **Managed** | `KeyReaderManaged` | Keys carry an ID. `GetNewKey()` returns `(keyID, key)`; the peer can later fetch the same key with `GetKeyByID(keyID)`. | QKD via KMS (ETSI GS QKD 014) |
-| **Unmanaged** | `KeyReaderUnmanaged` | Keys have no ID. `GetNewKey()` returns only the key. | PQC via HPKE with the peer |
+Every reader implements one interface; a reader whose keys can be looked up
+again by identifier also implements the optional resolver:
 
 ```go
 // services/keyreader.go
-type KeyReaderUnmanaged interface {
-    GetNewKey() (key []byte, err error)
+type KeyReader interface {
+    GetNewKey() (id string, key []byte, err error)
 }
 
-type KeyReaderManaged interface {
-    GetNewKey() (keyID string, key []byte, err error)
-    GetKeyByID(keyID *string) (key []byte, err error)
+type KeyResolver interface {
+    GetKeyByID(id string) (key []byte, err error)
 }
 ```
 
+| Flavour | Implements | Semantics | Example backend |
+| --- | --- | --- | --- |
+| **Managed** | `KeyReader` + `KeyResolver` | Keys carry an ID. `GetNewKey()` returns `(id, key)`; the peer later fetches the same key with `GetKeyByID(id)`. | QKD via KMS (ETSI GS QKD 014) |
+| **Unmanaged** | `KeyReader` only | `GetNewKey()` returns an empty `id`. `KeyReaderService.GetKeyByID` then returns an error. | — |
+
+The pqc-hpke adapter itself returns only a key, but its wiring
+([`wire_pqc_hpke.go`](wire_pqc_hpke.go), `pqcReader`) names each key by its
+round number and resolves rounds with `KeyForRound`, so it is wired as a
+managed reader: the BACKUP reports in its ACK which round it used, and the
+PRIMARY derives from the same one.
+
 Readers return **raw key bytes**, not base64. `KeyReaderService` wraps them
-into a [`services.Key`](services/key.go) and tags it managed or unmanaged. The PSK
-stays raw bytes all the way into the writer; only an adapter whose backend needs
-a string encodes it, at its own boundary.
+into a [`services.Key`](services/key.go) (`ID`, `Key`; `ID` is empty for an
+unmanaged source). The PSK stays raw bytes all the way into the writer; only an
+adapter whose backend needs a string encodes it, at its own boundary.
 
 ### The reader families
 
@@ -220,7 +228,7 @@ file per build, and that file defines exactly one factory:
 | --- | --- | --- | --- |
 | QKD (managed) | `getQKDService` | [`wire_qkd_kms.go`](wire_qkd_kms.go) | `qkd_kms \|\| !qkd_none` |
 | | | [`wire_qkd_none.go`](wire_qkd_none.go) | `qkd_none` |
-| PQC (unmanaged) | `getPQCService` | [`wire_pqc_hpke.go`](wire_pqc_hpke.go) | *(none, sole backend)* |
+| PQC (keyed by round) | `getPQCService` | [`wire_pqc_hpke.go`](wire_pqc_hpke.go) | *(none, sole backend)* |
 
 `wire_pqc_hpke.go` carries **no tag**, because a family with one member has nothing to
 select. The preparation for a second PQC backend is the file *name*: adding, say,
@@ -233,10 +241,10 @@ Measured on `linux/amd64` with `-w -s`:
 
 | Build | Size (bytes) | Saved |
 | --- | --- | --- |
-| default (netlink, kms, pqc-hpke) | 7 544 992 | (reference) |
+| default (netlink, kms, pqc-hpke) | 7 561 376 | (reference) |
 | `qkd_none` | 4 505 760 | **-3.0 MB (-40 %)** |
-| `wireguard_mikrotik` | 7 323 808 | (reference) |
-| `qkd_none wireguard_mikrotik` | 7 016 608 | -300 KB |
+| `wireguard_mikrotik` | 7 340 192 | (reference) |
+| `qkd_none wireguard_mikrotik` | 7 024 800 | -315 KB |
 
 What the tag removes is `net/http` plus `crypto/tls`, which only the `kms`
 reader needs. The mikrotik writer keeps them alive on its own, so dropping the
@@ -278,8 +286,8 @@ at startup rather than at the first rotation.
 
 ### Adding a new key reader
 
-1. **Write the adapter** at `repositories/<pkg>/<name>.go` implementing either
-   `KeyReaderManaged` or `KeyReaderUnmanaged`. Handle key material carefully:
+1. **Write the adapter** at `repositories/<pkg>/<name>.go` implementing
+   `KeyReader`, plus `KeyResolver` if its keys carry an identifier. Handle key material carefully:
    decode inside a `secret.Do(...)` block and `clear()` every intermediate
    buffer, as [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) does.
 2. **Add a constructor** `New<Backend>Repository(...)` that takes everything it
@@ -496,7 +504,7 @@ was built with can be read back with `go version -m <binary>`.
 GOOS=linux GOARCH=arm64 make build BUILD_TAGS=wireguard_mikrotik
 
 # Same, with an explicit version override
-GOOS=linux GOARCH=arm64 VERSION=v2.0.0a make build BUILD_TAGS=wireguard_mikrotik
+GOOS=linux GOARCH=arm64 make build BUILD_TAGS=wireguard_mikrotik VERSION=v2.0.0a
 ```
 
 ### Build tag reference

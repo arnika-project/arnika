@@ -9,19 +9,24 @@
 </div>
 
 > [!IMPORTANT]
-> A candidate for `v2.x` is already available on the `main` branch, but the documentation may lag behind.
-> A candidate with a native PQC key provider is currently available for testing on the `feat/pqc-hpke` branch.
-> For classic Arnika, use the `v1.x` branch.
+> The `main` branch is Arnika **v2.x**, which includes the native PQC key agreement (pqc-hpke).
+> v2.x is **not wire-compatible** with v1.x: upgrade both peers together, see
+> [Upgrading from v1.x](#upgrading-from-v1x). For classic Arnika, use the `v1.x` branch.
 
 **Arnika** is a compact, **lightweight external extension for Wireguard VPN**, engineered to incorporate symmetric keys as Pre-Shared Keys (**PSK**) into Wireguard. This integration ensures the establishment of a quantum-secure VPN (safeguarding against compromise of session keys).
 
 It gathers a 256-bit symmetric encryption key from a Key Management System (**KMS**) within a Quantum Key Distribution (**QKD**) infrastructure, shares the associated key ID with an Arnika peer, and configures an additional Pre-Shared Key (**PSK**) for Wireguard using the obtained key material.
 
-Arnika offers an additional security layer for cryptography enthusiasts. It can integrate Post-Quantum Cryptography (**PQC**) by leveraging a PQC key provided by an external PQC framework. This key is then used to create an even stronger Preshared Key (PSK) for WireGuard. This PSK benefits from both **PQC** and **QKD**, offering enhanced protection against potential security threats.
+Arnika offers an additional security layer for cryptography enthusiasts. It integrates Post-Quantum Cryptography (**PQC**) by agreeing a PQC key directly with its Arnika peer (HPKE with ML-KEM-1024, no external PQC provider). This key is then used to create an even stronger Preshared Key (PSK) for WireGuard. This PSK benefits from both **PQC** and **QKD**, offering enhanced protection against potential security threats.
 
 Arnika integrates with WireGuard to establish quantum-resistant VPN connections, adding a significant layer of security to your communication
 
 Arnika v1.x has been developed in scope of EU **EUROQCI** / **QCI-CAT** research program for the Use-Case **HSM BACKUP USING QKD** - <https://qci-cat.at/hsm-backup-using-qkd>
+
+As of Q2/2026, **Arnika** is actively maintained and supported by [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), and its recent versions are being developed together with the community and various contributors.
+
+For commercial support or custom extensions for **Arnika**, please contact [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) <quantum@xbc-digital.com>.
+
 
 ## Contact
 
@@ -56,7 +61,7 @@ The setup supports these operational modes:
 
 * (A) ... QKD mode
 * (B) ... PQC mode
-* (C) ... QKD+PQC hyprid mode
+* (C) ... QKD+PQC hybrid mode
 
 At runtime the mode is selected with the `MODE` environment variable, which expresses what Arnika
 is allowed to fall back to if one key source fails:
@@ -79,7 +84,7 @@ outage takes away. This only lands both peers on the same instant if their clock
 
 Regardless of the selected mode, WireGuard always receives a single 256bit (32byte) key as PSK which is used for WireGuard internal `MixKeyAndHash()` using **HKDF**.
 
-_Figure 3_ shows the key path of 2 interconnected sites for the hyprid mode (C) (QKD+PQC). In this scenario, the **KEY-CONTROL function** serves as a control entity, responsible for obtaining a **key** and transferring it to the encryption function (WireGuard).
+_Figure 3_ shows the key path of 2 interconnected sites for the hybrid mode (C) (QKD+PQC). In this scenario, the **KEY-CONTROL function** serves as a control entity, responsible for obtaining a **key** and transferring it to the encryption function (WireGuard).
 
 <table border="0" cellpadding="0" cellspacing="0" width="100%">
   <tr>
@@ -156,7 +161,7 @@ The `Secure Application Entity` consists of following components running on a se
 
 * WireGuard
 * Arnika
-* PQC (optional)
+* A QKD KMS with an ETSI GS QKD 014 interface (not needed for `MODE=PqcOnly` or `qkd_none` builds)
 
 ## WireGuard
 
@@ -164,8 +169,9 @@ WireGuard must be installed/setup separately before Arnika can be used. For furt
 
 ## PQC
 
-PQC is optional, Arnika can run without PQC, then it will run in QKD mode only.
-For further installation instructions, refer to the PQC key provider.
+Nothing to install: the PQC key is agreed by Arnika itself (pqc-hpke) and is **on by default**.
+To run QKD-only, set `PQC_ENABLED=false` **and** a `MODE` that does not require PQC
+(`AtLeastQkdRequired`); the default `MODE=QkdAndPqcRequired` refuses to start without PQC.
 
 ## golang version
 
@@ -201,6 +207,7 @@ Go **1.26 or newer** is required (see `go.mod`).
 > This is intentional and a consequence of the simple yet robust state mechanism.
 > This will be changed in an upcoming major release and it has no impact on production and can be avoided by starting both with a random delay and using the recommended interval values.
 >
+> v2.x removes this race: the roles are fixed by the configuration (`SERVER_ADDRESS` / `LISTEN_ADDRESS`).
 
 ---
 
@@ -216,6 +223,7 @@ Go **1.26 or newer** is required (see `go.mod`).
 | [`SECURITY.md`](SECURITY.md) | Security policy, threat scope, deployment checklist |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution guidelines |
 | [`INSTALL.md`](INSTALL.md) | Step-by-step deployment guide: Ubuntu, build from source, systemd, two peers |
+| [`ci/local-darwin/README.md`](ci/local-darwin/README.md) | Two-peer lab on one macOS host, used to check rotation across all modes |
 
 ---
 
@@ -254,7 +262,8 @@ go version go1.26.0 linux/amd64
 # Build binaries from source
 
 > [!NOTE]
-> **Arnika** and **kms** (mock) can be downloaded as a compiled binary from the release page and run without the need for golang.
+> The [release page](https://github.com/arnika-project/arnika/releases) currently carries compiled **v1.x**
+> binaries of **Arnika** and **kms** (mock) only. Until a v2.x release is published, build v2.x from source as below.
 
 Following steps are required to build the binaries from source.
 
@@ -356,7 +365,7 @@ simulator does not use `runtime/secret`, so `GOEXPERIMENT` is not required to bu
 > **kms** aka `mock` was originally designed to test **Arnika** and not intended to be a certified ETSI014 Simulator.
 >
 > However, since v2.x the KMS Simulator is compliant to the ETSI014 standard and can be tested with [ci/test-kms.sh](ci/test-kms.sh).
-> It has been sucessfully tested with commercial security appliances from various vendors auch as like from **Palo Alto** or **MikroTik**. For more details contact <quantum@xbc-digital.com>
+> It has been sucessfully tested with commercial security appliances from various vendors such as **Palo Alto** or **MikroTik**. For more details contact <quantum@xbc-digital.com>
 >
 >
 > pseudo values are used:
@@ -367,8 +376,9 @@ simulator does not use `runtime/secret`, so `GOEXPERIMENT` is not required to bu
 > * key `size=256`
 > * key `number=1`
 >
-> The listen address and debug logging are configurable — `LISTEN=host:port` (default `:8080`) and
-> `DEBUG=true`. Everything else requires a source change. See [`KMS.md`](KMS.md) for the full
+> The listen address, debug logging and an outage simulation are configurable — `LISTEN=host:port`
+> (default `:8080`), `DEBUG=true` and `FREEZE=CONSA|CONSB|both`. Everything else requires a source change.
+> Its key material is `SHA-256(key_ID)`, so it is never secret: test use only. See [`KMS.md`](KMS.md) for the full
 > endpoint matrix, ETSI GS QKD 014 compliance notes and test requests.
 
 ---
@@ -386,7 +396,7 @@ go run tools/mock.go
 Or, if you have already compiled the binary:
 
 ```bash
-tools/kms
+build/kms
 ```
 
 The QKD KMS simulator is now accessible at `http://127.0.0.1:8080`.
@@ -394,8 +404,6 @@ The QKD KMS simulator is now accessible at `http://127.0.0.1:8080`.
 ## Start Arnika #1 (backup)
 
 ```bash
-http_proxy=http://127.0.0.1:8080 \
-no_proxy=127.0.0.1 \
 LISTEN_ADDRESS=127.0.0.1:9999 \
 ARNIKA_PSK="<same shared secret on both peers>" \
 INTERVAL=120s \
@@ -408,8 +416,6 @@ build/arnika
 ## Start Arnika #2 (primary)
 
 ```bash
-http_proxy=http://127.0.0.1:8080 \
-no_proxy=127.0.0.1 \
 SERVER_ADDRESS=127.0.0.1:9999 \
 ARNIKA_PSK="<same shared secret on both peers>" \
 INTERVAL=120s \
@@ -510,6 +516,33 @@ module document.
 The MikroTik key writer (`wireguard_mikrotik` build tag) adds `MIKROTIK_URL`,
 `MIKROTIK_USERNAME`, `MIKROTIK_PASSWORD`, `MIKROTIK_CA_CERTIFICATE`, `MIKROTIK_TLS_INSECURE` and
 `MIKROTIK_HTTP_TIMEOUT` — documented in [`docs/wireguard-mikrotik.md`](docs/wireguard-mikrotik.md).
+The namespaced netlink writer (`wireguard_netlink_netns`) adds `WIREGUARD_NETNS_PATH` — documented in
+[`docs/wireguard-netlink-netns.md`](docs/wireguard-netlink-netns.md).
+
+## Command line
+
+Arnika takes no configuration flags. `-version` (or `-v`) prints the version and exits, `-help`
+prints the usage.
+
+---
+
+# Upgrading from v1.x
+
+v2.x does not interoperate with v1.x: the peer channel moved from TCP to an authenticated,
+encrypted UDP protocol. Stop both peers, upgrade both, then start them again. Configuration
+changes:
+
+| v1.x | v2.x |
+| --- | --- |
+| Both peers set `LISTEN_ADDRESS` **and** `SERVER_ADDRESS`, optional `ARNIKA_ID` | Exactly one per peer: `SERVER_ADDRESS` on the PRIMARY, `LISTEN_ADDRESS` on the BACKUP. `ARNIKA_ID` is ignored with a warning |
+| Plain, unauthenticated TCP between peers | `ARNIKA_PSK` is mandatory, identical on both peers, at least 32 bytes |
+| PQC key read from `PQC_PSK_FILE` (external provider) | PQC key agreed in-band (`PQC_ENABLED`, on by default); `PQC_PSK_FILE` is no longer read |
+| Default `MODE=AtLeastQkdRequired` | Default `MODE=QkdAndPqcRequired`: both keys mandatory. Set `MODE=AtLeastQkdRequired` to keep the v1 behaviour |
+| `KMS_URL` always required | Not needed for `MODE=PqcOnly`, must be unset in `qkd_none` builds |
+| — | New optional settings: `ARNIKA_PEER_TIMEOUT`, `RATE_LIMIT`, `RATE_WINDOW`, `MAX_CLOCK_SKEW`, `LOG_LEVEL`, `PQC_ROUND_INTERVAL`, `PQC_ROUND_TIMEOUT`, `PQC_MAX_KEY_AGE` |
+
+Logs are now structured (`log/slog` text format, e.g. `level=INFO msg="..." role=primary`); update
+any log-scraping rules accordingly.
 
 ---
 
