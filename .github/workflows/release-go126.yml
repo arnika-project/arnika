@@ -131,29 +131,30 @@ jobs:
       - name: Create tarballs
         run: |
           mkdir -p dist
+          cp LICENSE NOTICE dist/
 
           cp build/arnika-linux-amd64 dist/
-          tar -C dist -czf arnika-v${VERSION}-linux-amd64.tar.gz arnika-linux-amd64
+          tar -C dist -czf arnika-v${VERSION}-linux-amd64.tar.gz arnika-linux-amd64 LICENSE NOTICE
           rm dist/arnika-linux-amd64
 
           cp build/kms-linux-amd64 dist/
-          tar -C dist -czf kms-v${VERSION}-linux-amd64.tar.gz kms-linux-amd64
+          tar -C dist -czf kms-v${VERSION}-linux-amd64.tar.gz kms-linux-amd64 LICENSE NOTICE
           rm dist/kms-linux-amd64
 
           cp build/arnika-linux-arm64 dist/
-          tar -C dist -czf arnika-v${VERSION}-linux-arm64.tar.gz arnika-linux-arm64
+          tar -C dist -czf arnika-v${VERSION}-linux-arm64.tar.gz arnika-linux-arm64 LICENSE NOTICE
           rm dist/arnika-linux-arm64
 
           cp build/kms-linux-arm64 dist/
-          tar -C dist -czf kms-v${VERSION}-linux-arm64.tar.gz kms-linux-arm64
+          tar -C dist -czf kms-v${VERSION}-linux-arm64.tar.gz kms-linux-arm64 LICENSE NOTICE
           rm dist/kms-linux-arm64
 
           cp build/arnika-darwin-arm64 dist/
-          tar -C dist -czf arnika-v${VERSION}-darwin-arm64.tar.gz arnika-darwin-arm64
+          tar -C dist -czf arnika-v${VERSION}-darwin-arm64.tar.gz arnika-darwin-arm64 LICENSE NOTICE
           rm dist/arnika-darwin-arm64
 
           cp build/kms-darwin-arm64 dist/
-          tar -C dist -czf kms-v${VERSION}-darwin-arm64.tar.gz kms-darwin-arm64
+          tar -C dist -czf kms-v${VERSION}-darwin-arm64.tar.gz kms-darwin-arm64 LICENSE NOTICE
           rm dist/kms-darwin-arm64
 
           ls -l

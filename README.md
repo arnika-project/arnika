@@ -25,7 +25,7 @@ Arnika v1.x has been developed in scope of EU **EUROQCI** / **QCI-CAT** research
 
 As of Q2/2026, **Arnika** is actively maintained and supported by [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), and its recent versions are being developed together with the community and various contributors.
 
-For commercial support or custom extensions for **Arnika**, please contact [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) <quantum@xbc-digital.com>.
+For commercial support or custom extensions for **Arnika**, please contact [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) - <quantum@xbc-digital.com>.
 
 
 ## Contact
@@ -215,6 +215,7 @@ Go **1.26 or newer** is required (see `go.mod`).
 
 | Document | Contents |
 | --- | --- |
+| [Project website](https://arnika-project.github.io/arnika/) | Overview and interactive architecture diagrams ([`docs/archify/`](docs/archify/)) |
 | [`KEYCONTROL.md`](KEYCONTROL.md) | Developer guide for the key reader / key writer layer |
 | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) | The PQC key agreement (HPKE) that replaces the external PQC provider |
 | [`docs/`](docs/) | One document per key reader / key writer backend |
@@ -611,3 +612,13 @@ Special thanks to **Amon Koike** for:
 [![Release (Go 1.26)](https://github.com/arnika-project/arnika/actions/workflows/release-go126.yml/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/release-go126.yml)
 [![Dependency Graph](https://github.com/arnika-project/arnika/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/dependabot/update-graph)
 [![Dependabot Updates](https://github.com/arnika-project/arnika/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/dependabot/dependabot-updates)
+
+
+
+# License
+
+**Arnika** is licensed under the [Apache License 2.0](LICENSE). Copyright 2024-2025 CANCOM Converged Services GmbH and 2025-2026 [XBC-Digital GmbH], the Arnika Project contributors. Redistributions, modified or not, must keep the attribution in [NOTICE](NOTICE) (Apache-2.0 §4(d)).
+
+**XBC brand.** The XBC name and logo and the XBC corporate design of the PDF manuals (layout, colours, typography) are © 2026 XBC-Digital GmbH, all rights reserved. They are not part of this repository and are not licensed under the Apache License 2.0. The published manuals may be passed on unmodified. Forks and derived works build their documentation without them (Apache-2.0 §6 grants no rights in names, trademarks or logos). Device integration know-how (XBC-Digital intellectual property) is not part of this repository or its releases; it is available through XBC-Digital's commercial services.
+
+If you use **Arnika** in a product, a publication, research or a proof of concept, please credit the **Arnika Project**; [CITATION.cff](CITATION.cff) has the citation (GitHub: "Cite this repository").

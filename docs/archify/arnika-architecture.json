@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Arnika v2 - one node, ports and adapters",
+    "output": "docs/archify/arnika-architecture.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/arnika-project/arnika.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "30a285c2057d3d83249ae2c28a8057797116529b"
+    }
+  },
+  "components": [
+    { "id": "kms", "type": "external", "label": "QKD KMS", "sublabel": "ETSI GS QKD 014", "pos": [40, 60], "size": [140, 64],
+      "sources": [{ "path": "repositories/kms/kms.go", "line": 99, "end_line": 109, "label": "enc_keys / dec_keys" }] },
+    { "id": "qkd", "type": "backend", "label": "QKD key reader", "sublabel": "kms.Repository", "tag": "qkd_kms", "pos": [290, 60], "size": [150, 64],
+      "sources": [
+        { "path": "wire_qkd_kms.go", "line": 14, "end_line": 18, "label": "wiring" },
+        { "path": "repositories/kms/kms.go", "line": 113, "end_line": 125, "label": "HTTP request + retry" }
+      ] },
+    { "id": "build", "type": "security", "label": "PSK builder", "sublabel": "MODE gate + HKDF-SHA3-256", "pos": [530, 60], "size": [170, 64],
+      "sources": [
+        { "path": "main.go", "line": 74, "end_line": 133, "label": "buildPSK" },
+        { "path": "kdf/kdf.go", "line": 14, "end_line": 33, "label": "DeriveKey" }
+      ] },
+    { "id": "writer", "type": "backend", "label": "Key writer", "sublabel": "netlink | netns | MikroTik", "pos": [790, 60], "size": [160, 64],
+      "sources": [
+        { "path": "main.go", "line": 135, "end_line": 147, "label": "writePSK" },
+        { "path": "wire_wireguard_netlink.go", "line": 11, "end_line": 18, "label": "default writer" },
+        { "path": "wire_wireguard_mikrotik.go", "line": 18, "end_line": 26, "label": "RouterOS writer" }
+      ] },
+    { "id": "wg", "type": "external", "label": "WireGuard", "sublabel": "peer preshared key", "pos": [1040, 60], "size": [150, 64],
+      "sources": [{ "path": "repositories/wgnetlink/netlink.go", "line": 29, "end_line": 59, "label": "wgctrl SetPSK" }] },
+    { "id": "peer", "type": "external", "label": "Peer Arnika", "sublabel": "other role", "pos": [30, 240], "size": [130, 64],
+      "sources": [{ "path": "main.go", "line": 279, "end_line": 284, "label": "role switch" }] },
+    { "id": "transport", "type": "messagebus", "label": "Peer transport", "sublabel": "UDP, HMAC + AES-GCM", "pos": [290, 240], "size": [150, 64],
+      "sources": [
+        { "path": "transport/server.go", "line": 64, "end_line": 130, "label": "Serve (backup)" },
+        { "path": "transport/server.go", "line": 236, "end_line": 292, "label": "SendKeyID (primary)" },
+        { "path": "auth/auth.go", "line": 61, "end_line": 104, "label": "Sign / Encrypt" }
+      ] },
+    { "id": "pqc", "type": "backend", "label": "PQC agreement", "sublabel": "HPKE MLKEM1024-P384", "tag": "pqchpke", "pos": [530, 240], "size": [170, 64],
+      "sources": [
+        { "path": "repositories/pqchpke/pqchpke.go", "line": 491, "end_line": 532, "label": "runRound" },
+        { "path": "wire_pqc_hpke.go", "line": 86, "end_line": 103, "label": "wiring" }
+      ] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "arnika process", "wraps": ["qkd", "build", "writer", "transport", "pqc"] }
+  ],
+  "connections": [
+    { "id": "kms-key", "from": "kms", "to": "qkd", "label": "HTTPS mTLS", "variant": "security" },
+    { "id": "qkd-key", "from": "qkd", "to": "build", "label": "QKD key", "variant": "emphasis" },
+    { "id": "build-psk", "from": "build", "to": "writer", "label": "PSK", "variant": "emphasis" },
+    { "id": "writer-wg", "from": "writer", "to": "wg", "label": "SetPSK", "variant": "emphasis" },
+    { "id": "peer-udp", "from": "peer", "to": "transport", "label": "UDP datagrams", "variant": "security" },
+    { "id": "transport-keyid", "from": "transport", "to": "qkd", "label": "key_id" },
+    { "id": "transport-pqc", "from": "transport", "to": "pqc", "label": "PQC frames" },
+    { "id": "pqc-key", "from": "pqc", "to": "build", "label": "PQC key" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Fixed roles", "items": [
+      "SERVER_ADDRESS set: primary. It fetches a new QKD key and sends its key_id to the backup.",
+      "LISTEN_ADDRESS set: backup. It fetches the same key from its own KMS by key_id and ACKs.",
+      "The primary installs its PSK only after the ACK, using the PQC round the backup used."
+    ] },
+    { "dot": "rose", "title": "Security", "items": [
+      "Peer datagrams are signed (HMAC-SHA256) and encrypted (AES-256-GCM) with keys derived from ARNIKA_PSK.",
+      "PSK = HKDF-SHA3-256(QKD key || PQC key); MODE decides which inputs are required.",
+      "On failure the writer installs a random PSK, which takes the tunnel down until both sides agree again."
+    ] },
+    { "dot": "violet", "title": "Build-tag ports", "items": [
+      "QKD reader: qkd_kms (default) or qkd_none.",
+      "Key writer: wireguard_netlink (default), wireguard_netlink_netns or wireguard_mikrotik.",
+      "PQC agreement is compiled in and on by default (PQC_ENABLED)."
+    ] }
+  ]
+}

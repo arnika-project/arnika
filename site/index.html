@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arnika - key control for quantum-secure VPNs</title>
+<meta name="description" content="Arnika rotates the WireGuard pre-shared key with keys from Quantum Key Distribution (ETSI GS QKD 014) and a post-quantum key agreement, combined with HKDF.">
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='0'%3E%3Cstop offset='0' stop-color='%23E66E09'/%3E%3Cstop offset='.45' stop-color='%23FDA00F'/%3E%3Cstop offset='.8' stop-color='%23FDC519'/%3E%3Cstop offset='1' stop-color='%23FFE89A'/%3E%3C/linearGradient%3E%3CradialGradient id='c' cx='.38' cy='.3' r='.75'%3E%3Cstop offset='0' stop-color='%23B5560F'/%3E%3Cstop offset='.6' stop-color='%239B4609'/%3E%3Cstop offset='1' stop-color='%237A3507'/%3E%3C/radialGradient%3E%3Crect id='p' x='328.8' y='238.9' width='137' height='34.2' rx='17.1' fill='url(%23g)'/%3E%3C/defs%3E%3Crect width='512' height='512' fill='%2314110D'/%3E%3Cuse href='%23p' transform='rotate(0 256 256)'/%3E%3Cuse href='%23p' transform='rotate(22.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(45 256 256)'/%3E%3Cuse href='%23p' transform='rotate(67.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(90 256 256)'/%3E%3Cuse href='%23p' transform='rotate(112.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(135 256 256)'/%3E%3Cuse href='%23p' transform='rotate(157.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(180 256 256)'/%3E%3Cuse href='%23p' transform='rotate(202.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(225 256 256)'/%3E%3Cuse href='%23p' transform='rotate(247.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(270 256 256)'/%3E%3Cuse href='%23p' transform='rotate(292.5 256 256)'/%3E%3Cuse href='%23p' transform='rotate(315 256 256)'/%3E%3Cuse href='%23p' transform='rotate(337.5 256 256)'/%3E%3Ccircle cx='256' cy='256' r='55.6' fill='url(%23c)' stroke='%23FDC519' stroke-width='6.4'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#14110D">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shrikhand&family=IBM+Plex+Sans:ital,wght@0,300..700;1,300..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+ --surface:#FBF8F1;--surface-raised:#FFFFFF;--surface-sunken:#F3EEE3;--banner-ground:#14110D;
+ --line:#E3DCCD;--line-strong:#8C806C;--ink:#1A140C;--ink-muted:#5E5548;--accent:#9B4609;--on-accent:#FFFFFF;
+ --gold:#FDC519;--rust:#9B4609;
+ --qkd:#FDC519;--qkd-hi:#FFE89A;--qkd-lo:#E9A80F;
+ --pqc:#E66E09;--pqc-hi:#FFA94D;--pqc-lo:#D86508;
+ --hybrid:#9B4609;--hybrid-hi:#B5560F;
+ --transport:#EC7570;--transport-hi:#F19994;--transport-lo:#B85450;
+ --kms:#7CA9A1;--kms-hi:#9CC3BC;--kms-lo:#537C75;--on-dark-fill:#1A140C;
+ --shadow-raised:-4px -4px 10px rgba(255,255,255,.95),4px 4px 10px rgba(76,48,15,.16);
+ --font-display:"Shrikhand","Cooper Black",Georgia,serif;--font-sans:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root{
+ --surface:#14110D;--surface-raised:#1F1B16;--surface-sunken:#191612;--banner-ground:#221D17;
+ --line:#332D26;--line-strong:#71685C;--ink:#F5EFE3;--ink-muted:#ADA595;--accent:#FDC519;--on-accent:#1A140C;
+ --kms:#6C9D9B;--kms-hi:#7BB9B5;--kms-lo:#497875;--on-dark-fill:#14110D;
+ --shadow-raised:-3px -3px 8px rgba(255,255,255,.06),4px 4px 10px rgba(0,0,0,.65)}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--surface);color:var(--ink);font:400 16px/26px var(--font-sans)}
+a{color:var(--accent)} :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+code{font:400 14px/22px var(--font-mono)}
+.wrap{max-width:1040px;margin:0 auto;padding-inline:24px}
+.hero{background:var(--banner-ground);color:#F5EFE3;padding-block:64px}
+.hero .wrap{display:flex;gap:48px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.arnika{font:400 56px/60px var(--font-display);margin:0;color:#FDC519;text-shadow:.044em .03em 0 #E16708}
+.title{font:400 28px/34px var(--font-display);margin:16px 0 0;color:#F5EFE3}
+.hero p{color:#ADA595;max-width:560px;margin:16px 0 0}
+.hero svg{width:200px;height:200px;flex:none}
+.actions{display:flex;gap:16px;flex-wrap:wrap;margin-top:24px}
+.btn{display:inline-block;padding:10px 18px;border-radius:8px;font-weight:600;text-decoration:none}
+.btn--primary{background:#FDC519;color:#1A140C}
+.btn--ghost{border:1.5px solid #71685C;color:#F5EFE3}
+section{padding-block:48px}
+h2{font:600 24px/32px var(--font-sans);margin:0 0 16px}
+h3{font:600 18px/26px var(--font-sans);margin:0 0 8px}
+.lead{color:var(--ink-muted);max-width:720px;margin:0 0 24px}
+.flow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.flow .arrow{font-weight:600;color:var(--ink-muted)}
+.node{border-radius:8px;border:1.5px solid;padding:12px 16px;box-shadow:var(--shadow-raised);font:600 14px/18px var(--font-sans)}
+.node small{display:block;font:500 12px/16px var(--font-mono);margin-top:4px}
+.node--qkd{background:linear-gradient(180deg,var(--qkd-hi),var(--qkd) 55%);border-color:var(--qkd-lo);color:#1A140C}
+.node--pqc{background:linear-gradient(180deg,var(--pqc-hi),var(--pqc) 55%);border-color:var(--pqc-lo);color:#1A140C}
+.node--hybrid{background:linear-gradient(180deg,var(--hybrid-hi),var(--hybrid) 55%);border:3px solid var(--gold);color:#FFFFFF}
+.node--transport{background:linear-gradient(180deg,var(--transport-hi),var(--transport) 55%);border-color:var(--transport-lo);color:#1A140C}
+.node--kms{background:linear-gradient(180deg,var(--kms-hi),var(--kms) 55%);border-color:var(--kms-lo);color:var(--on-dark-fill)}
+.sources{display:flex;flex-direction:column;gap:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px}
+.card{background:var(--surface-raised);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow-raised)}
+.card p{margin:0 0 12px;color:var(--ink-muted)}
+.card a.more{font-weight:600}
+.table-wrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:560px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:var(--surface-sunken);font:600 12px/16px var(--font-sans);text-transform:uppercase;letter-spacing:.06em}
+ul.docs{columns:2 280px;padding-left:20px;margin:0}
+footer{border-top:1px solid var(--line);padding-block:32px;color:var(--ink-muted);font-size:14px;line-height:22px}
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div>
+      <h1 class="arnika">Arnika</h1>
+      <p class="title">Key control for quantum-secure VPNs</p>
+      <p>Arnika rotates the WireGuard pre-shared key every interval. It combines a key from Quantum Key Distribution (ETSI GS QKD 014) with a post-quantum key (HPKE with ML-KEM-1024) using HKDF-SHA3-256, so the tunnel stays secure if either source is ever broken.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="https://github.com/arnika-project/arnika">Source on GitHub</a>
+        <a class="btn btn--ghost" href="https://github.com/arnika-project/arnika/blob/main/INSTALL.md">Install guide</a>
+      </div>
+    </div>
+    <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 512 512" role="img" aria-label="Arnika flower"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E66E09"/><stop offset=".45" stop-color="#FDA00F"/><stop offset=".8" stop-color="#FDC519"/><stop offset="1" stop-color="#FFE89A"/></linearGradient><radialGradient id="c" cx=".38" cy=".3" r=".75"><stop offset="0" stop-color="#B5560F"/><stop offset=".6" stop-color="#9B4609"/><stop offset="1" stop-color="#7A3507"/></radialGradient><rect id="p" x="328.8" y="238.9" width="137" height="34.2" rx="17.1" fill="url(#g)"/></defs><use xlink:href="#p" transform="rotate(0 256 256)"/><use xlink:href="#p" transform="rotate(22.5 256 256)"/><use xlink:href="#p" transform="rotate(45 256 256)"/><use xlink:href="#p" transform="rotate(67.5 256 256)"/><use xlink:href="#p" transform="rotate(90 256 256)"/><use xlink:href="#p" transform="rotate(112.5 256 256)"/><use xlink:href="#p" transform="rotate(135 256 256)"/><use xlink:href="#p" transform="rotate(157.5 256 256)"/><use xlink:href="#p" transform="rotate(180 256 256)"/><use xlink:href="#p" transform="rotate(202.5 256 256)"/><use xlink:href="#p" transform="rotate(225 256 256)"/><use xlink:href="#p" transform="rotate(247.5 256 256)"/><use xlink:href="#p" transform="rotate(270 256 256)"/><use xlink:href="#p" transform="rotate(292.5 256 256)"/><use xlink:href="#p" transform="rotate(315 256 256)"/><use xlink:href="#p" transform="rotate(337.5 256 256)"/><circle cx="256" cy="256" r="55.6" fill="url(#c)" stroke="#FDC519" stroke-width="6.4"/></svg>
+  </div>
+</header>
+
+<main>
+  <section>
+    <div class="wrap">
+      <h2>How the key is made</h2>
+      <p class="lead">Two independent key sources meet in one derivation. Only the derived key reaches WireGuard; neither input is ever installed on its own.</p>
+      <div class="flow" role="img" aria-label="QKD key from the KMS and PQC key from HPKE are combined by HKDF-SHA3-256 into the PSK written to WireGuard">
+        <div class="sources">
+          <div class="node node--kms">QKD KMS<small>ETSI GS QKD 014</small></div>
+          <div class="node node--pqc">PQC agreement<small>HPKE MLKEM1024-P384</small></div>
+        </div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node node--hybrid">HKDF<small>SHA3-256</small></div>
+        <span class="arrow" aria-hidden="true">→</span>
+        <div class="node node--transport">WireGuard PSK<small>netlink · netns · MikroTik</small></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Architecture diagrams</h2>
+      <p class="lead">Interactive diagrams generated from the source code. Every box links to the lines it is drawn from.</p>
+      <div class="grid">
+        <article class="card">
+          <h3>One node, ports and adapters</h3>
+          <p>The KMS reader, the in-band PQC agreement, the peer transport and the key writer around the PSK builder.</p>
+          <a class="more" href="diagrams/arnika-architecture.html">Open the architecture diagram</a>
+        </article>
+        <article class="card">
+          <h3>One key rotation interval</h3>
+          <p>Primary and backup agree a PQC round, exchange a QKD <code>key_id</code>, and install the same PSK on both sites.</p>
+          <a class="more" href="diagrams/arnika-rotation.html">Open the rotation sequence</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Modes</h2>
+      <p class="lead"><code>MODE</code> decides which key sources are mandatory. When a mandatory source fails, Arnika installs a random PSK so a failed rotation never extends the life of the old key.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th><code>MODE</code></th><th>Key sources</th><th>Behaviour</th></tr></thead>
+          <tbody>
+            <tr><td><code>QkdAndPqcRequired</code> (default)</td><td>QKD and PQC</td><td>Both keys mandatory; the strictest mode.</td></tr>
+            <tr><td><code>AtLeastQkdRequired</code></td><td>QKD, PQC optional</td><td>QKD key mandatory; PQC mixed in unless <code>PQC_ENABLED=false</code>.</td></tr>
+            <tr><td><code>AtLeastPqcRequired</code></td><td>PQC, QKD optional</td><td>PQC key mandatory.</td></tr>
+            <tr><td><code>PqcOnly</code></td><td>PQC only</td><td>No KMS request is made.</td></tr>
+            <tr><td><code>EitherQkdOrPqcRequired</code></td><td>QKD or PQC</td><td>Either source alone is accepted; the weakest mode.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="wrap">
+      <h2>Documentation</h2>
+      <ul class="docs">
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/README.md">README</a>: overview, configuration, upgrading from v1.x</li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/INSTALL.md">Install guide</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/CODEFLOW.md">Code flow</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/KEYCONTROL.md">Key control modules</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/KMS.md">KMS simulator</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/SECURITY.md">Security policy</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/docs/pqc-hpke.md">PQC agreement (pqc-hpke)</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/docs/wireguard-netlink.md">WireGuard netlink writer</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/docs/wireguard-netlink-netns.md">WireGuard netns writer</a></li>
+        <li><a href="https://github.com/arnika-project/arnika/blob/main/docs/wireguard-mikrotik.md">MikroTik writer</a></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    Arnika is part of the Arnika Project and licensed under the <a href="https://github.com/arnika-project/arnika/blob/main/LICENSE">Apache License 2.0</a>. Copyright 2024-2025 CANCOM Converged Services GmbH, 2025-2026 XBC-Digital GmbH and the Arnika Project contributors. See <a href="https://github.com/arnika-project/arnika/blob/main/NOTICE">NOTICE</a> and <a href="https://github.com/arnika-project/arnika/blob/main/CITATION.cff">CITATION.cff</a>.
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,21 @@
+cff-version: 1.2.0
+message: "If you use Arnika in your work, product, research or proof of concept, please cite it and credit the Arnika Project."
+type: software
+title: "Arnika - Quantum secure VPN"
+abstract: "Arnika is a compact, lightweight extension for WireGuard VPN that rotates WireGuard's pre-shared key (PSK) with keys from Quantum Key Distribution (ETSI GS QKD 014) combined with post-quantum keys (ML-KEM), making the VPN quantum-secure (safeguarding against compromise of session keys)."
+authors:
+  - name: "Arnika Project"
+    website: "https://github.com/arnika-project"
+version: "v1.0.1"
+date-released: "2026-05-11"
+license: Apache-2.0
+repository-code: "https://github.com/arnika-project/arnika"
+keywords:
+  - QKD
+  - quantum secure VPN
+  - WireGuard
+  - ETSI GS QKD 014
+  - post-quantum cryptography
+  - encryptor testing
+  - HPKE
+  - ML-KEM

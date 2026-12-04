@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Arnika v2 - one key rotation interval",
+    "output": "docs/archify/arnika-rotation.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/arnika-project/arnika.git",
+      "provider": "github",
+      "link_mode": "web",
+      "revision": "30a285c2057d3d83249ae2c28a8057797116529b"
+    }
+  },
+  "participants": [
+    { "id": "wgp", "type": "external", "label": "WireGuard", "sublabel": "primary site",
+      "sources": [{ "path": "repositories/wgnetlink/netlink.go", "line": 29, "end_line": 59, "label": "SetPSK" }] },
+    { "id": "kmsa", "type": "external", "label": "KMS A", "sublabel": "primary site",
+      "sources": [{ "path": "repositories/kms/kms.go", "line": 99, "end_line": 101, "label": "enc_keys" }] },
+    { "id": "primary", "type": "backend", "label": "Arnika primary", "sublabel": "SERVER_ADDRESS",
+      "sources": [
+        { "path": "main.go", "line": 342, "end_line": 405, "label": "rotateAsPrimary" },
+        { "path": "transport/server.go", "line": 236, "end_line": 292, "label": "SendKeyID" },
+        { "path": "repositories/pqchpke/pqchpke.go", "line": 491, "end_line": 532, "label": "PQC initiator" }
+      ] },
+    { "id": "backup", "type": "backend", "label": "Arnika backup", "sublabel": "LISTEN_ADDRESS",
+      "sources": [
+        { "path": "main.go", "line": 289, "end_line": 330, "label": "runBackup" },
+        { "path": "transport/server.go", "line": 160, "end_line": 200, "label": "DATA + ACK" },
+        { "path": "repositories/pqchpke/pqchpke.go", "line": 644, "end_line": 690, "label": "PQC responder" }
+      ] },
+    { "id": "kmsb", "type": "external", "label": "KMS B", "sublabel": "backup site",
+      "sources": [{ "path": "repositories/kms/kms.go", "line": 103, "end_line": 109, "label": "dec_keys" }] },
+    { "id": "wgb", "type": "external", "label": "WireGuard", "sublabel": "backup site",
+      "sources": [{ "path": "repositories/wgnetlink/netlink.go", "line": 29, "end_line": 59, "label": "SetPSK" }] }
+  ],
+  "segments": [
+    { "from": 160, "to": 270, "label": "PQC round (own timer)" },
+    { "from": 280, "to": 425, "label": "QKD key + key_id" },
+    { "from": 430, "to": 620, "label": "Install, ACK, install" }
+  ],
+  "messages": [
+    { "id": "pqc-pub", "from": "primary", "to": "backup", "y": 170, "label": "HPKE public key", "variant": "security" },
+    { "id": "pqc-enc", "from": "backup", "to": "primary", "y": 198, "label": "encapsulation + confirm tag", "variant": "return" },
+    { "id": "pqc-tag", "from": "primary", "to": "backup", "y": 226, "label": "confirm tag", "variant": "security",
+      "note": "both sides publish the PQC key for this round" },
+    { "id": "get-new", "from": "primary", "to": "kmsa", "y": 290, "label": "GET enc_keys" },
+    { "id": "new-key", "from": "kmsa", "to": "primary", "y": 318, "label": "key_ID + key", "variant": "return",
+      "note": "MODE check: build the PSK once before sending" },
+    { "id": "data", "from": "primary", "to": "backup", "y": 372, "label": "DATA key_id", "variant": "emphasis",
+      "note": "signed + encrypted; resent with backoff until ACK or interval end" },
+    { "id": "get-by-id", "from": "backup", "to": "kmsb", "y": 440, "label": "GET dec_keys?key_ID" },
+    { "id": "same-key", "from": "kmsb", "to": "backup", "y": 468, "label": "same key", "variant": "return" },
+    { "id": "set-b", "from": "backup", "to": "wgb", "y": 496, "label": "SetPSK", "variant": "emphasis",
+      "note": "HKDF-SHA3-256(QKD key || latest PQC key)" },
+    { "id": "ack", "from": "backup", "to": "primary", "y": 550, "label": "ACK key_id + PQC round", "variant": "return" },
+    { "id": "set-p", "from": "primary", "to": "wgp", "y": 578, "label": "SetPSK", "variant": "emphasis",
+      "note": "HKDF over the PQC round named in the ACK" }
+  ],
+  "cards": [
+    { "dot": "emerald", "title": "Every INTERVAL", "items": [
+      "The primary drives the round; the backup only reacts to an authenticated DATA packet.",
+      "Both sides end the interval with the same PSK, derived from the same QKD key and PQC round."
+    ] },
+    { "dot": "rose", "title": "When something fails", "items": [
+      "No key, no ACK, or a key too late in the interval: MODE decides whether a PQC-only PSK or a random PSK is installed.",
+      "The backup's watchdog applies the same rule when no key_id arrives in an interval."
+    ] },
+    { "dot": "violet", "title": "PQC rounds", "items": [
+      "Agreed in-band over the same UDP channel every PQC_ROUND_INTERVAL, independent of the QKD interval.",
+      "The primary is always the HPKE initiator."
+    ] }
+  ]
+}
