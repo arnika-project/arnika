@@ -1,0 +1,9 @@
+# act (https://github.com/nektos/act): run the workflows locally with `act` or `act push`.
+# Both runner labels the workflows use map to the public catthehacker act image (linux/amd64 and
+# linux/arm64: each host runs its native architecture). --pull=false pulls it once, not on every run.
+-P ubuntu-latest=ghcr.io/catthehacker/ubuntu:act-24.04
+-P ubuntu-24.04=ghcr.io/catthehacker/ubuntu:act-24.04
+--pull=false
+# Each job installs Go into its own container: act's shared tool cache gets corrupted when parallel
+# jobs (matrix entries too) install the same Go version into it at once.
+--env RUNNER_TOOL_CACHE=/tmp/toolcache

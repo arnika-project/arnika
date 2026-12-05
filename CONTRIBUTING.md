@@ -44,7 +44,7 @@ repository stays public, forever.
 - **Add or update tests.** For key-reader work use [doronicum](https://github.com/arnika-project/doronicum), the KMS simulator; the KMS mock in [tools/](tools/) is deprecated and will be removed in a future release.
 - **Run end-to-end tests when relevant.** `make test-e2e` builds the KMS simulator (doronicum; `make test-e2e E2E_KMS=mock` for the deprecated `tools/mock.go`) plus standard and `qkd_none` Arnika images, then runs a two-peer Docker lab across the key modes, checking key agreement and rotation, tunnel traffic, and failure handling. Use it for changes to the integrated key-exchange, transport, or deployment path; Docker is required.
 - **Document new adapters** in `docs/<module-name>.md`, per [KEYCONTROL.md](KEYCONTROL.md).
-- **Keep CI green.** Formatting, `go vet`, linting, and tests all run on every pull request.
+- **Keep CI green.** Formatting, `go vet`, linting, and tests all run on every pull request. To run the workflows locally first, `act` (with [nektos/act](https://github.com/nektos/act) and Docker) uses the repository's `.actrc`.
 - **Expect questions**, especially on anything touching cryptography or key handling.
 
 Commit messages should follow [Conventional Commits](https://www.conventionalcommits.org/), for example
