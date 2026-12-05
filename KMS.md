@@ -1,6 +1,17 @@
 # QKD KMS Simulator
 
-The KMS simulator (`tools/mock.go`) provides a lightweight ETSI GS QKD 014 v1.1.1 compliant key management endpoint for testing [Arnika](README.md). It is **not** a production KMS — it generates pseudo-random keys for development, integration testing, and interoperability validation.
+> [!IMPORTANT]
+> **[doronicum](https://github.com/arnika-project/doronicum) is the KMS simulator for Arnika from now on**: a dedicated, ETSI GS QKD 014 strict simulator with built-in (mutual) TLS, SKIP and ETSI GS QKD 020, and `qkdpki` for the certificates. The CI labs use its image `ghcr.io/arnika-project/doronicum` ([ci/Dockerfile.simulator](ci/Dockerfile.simulator)).
+>
+> ```bash
+> docker run --rm -p 8080:8080 ghcr.io/arnika-project/doronicum:latest   # or a release binary: LISTEN=:8080 doronicum
+> ```
+>
+> The bundled simulator described below (`tools/mock.go`) is **deprecated**. It is kept for backwards compatibility (`E2E_KMS=mock make test-e2e`, [ci/Dockerfile.mock](ci/Dockerfile.mock)) and will be removed in a future release.
+>
+> Configure Arnika as ETSI GS QKD 014 defines the paths: `KMS_URL` names the **other** SAE. In the labs node-a (SAE `CONSA`) uses `…/api/v1/keys/CONSB` and node-b (SAE `CONSB`) uses `…/api/v1/keys/CONSA`. doronicum enforces this; the deprecated simulator accepts any SAE path.
+
+The KMS simulator (`tools/mock.go`) provides a lightweight key management endpoint with the ETSI GS QKD 014 v1.1.1 API (not every rule of it: see [Known Simulator Limitations](#known-simulator-limitations)) for testing [Arnika](README.md). It is **not** a production KMS — it generates pseudo-random keys for development, integration testing, and interoperability validation.
 
 ---
 
@@ -112,6 +123,9 @@ Content-Type for errors is `application/json`.
 | `status_extension` | Optional | Not included in response |
 | `key_ID_extension`, `key_extension`, `key_container_extension` | Optional | Not included in response |
 | SAE authentication | Required by spec | Not implemented; any client can connect |
+| Key delivery | A key is delivered once, to its slave SAE (§5.4) | `dec_keys` returns a key again, on any SAE path |
+| Unknown key ID | 400 | 404 |
+| Unknown SAE ID in the path | 400 with an error (§6.5) | plain-text 404 |
 | Key secrecy | Keys are secret | Key material is `SHA-256(key_ID)`: anyone who sees a key ID can compute the key. Never use the simulator outside tests |
 
 ---
@@ -280,125 +294,279 @@ When `DEBUG=true`, the simulator logs full request details (method, path, query,
 
 ## CI Test Script
 
-A test script is available at `ci/test-kms.sh` that exercises all supported request patterns:
+`ci/test-kms.sh` checks a KMS simulator against ETSI GS QKD 014 V1.1.1 with the SAE roles of the labs: the master SAE (`CONSA`, node-a) asks for keys on the slave's path, the slave SAE (`CONSB`, node-b) collects them on the master's path. It needs `curl` and `jq`.
+
+Every answer is checked, not only its status code, so that a wrong answer cannot pass: the status code, `Content-Type: application/json` (§5), and the data format the status code calls for: a key container (§6.3) with the requested number of keys, each `key_ID` a UUID and each key of the requested size; a status with every field of Table 9 (§6.1); or an error with a `message` (§6.5). Requests encryptors send that ETSI 014 does not define (05, 09, 11) must be handled all the same: served with a valid key container, or refused with 400 and an error, never a hang, a 5xx or another format. Keys the slave collects must be the master's, byte for byte.
 
 ```bash
-# Start the simulator
-./build/kms &
-
-# Run tests
+# doronicum (preferred)
+docker run -d --rm --name kms -p 127.0.0.1:8080:8080 ghcr.io/arnika-project/doronicum:latest
 bash ci/test-kms.sh
+docker stop kms
 
-# Override target SAE or KMS URL
-SAE=CONSB KMS=http://10.0.0.1:9090/api/v1/keys/CONSB bash ci/test-kms.sh
-
-# Stop the simulator
-kill %1
+# another address or SAE pair
+KMS=http://10.0.0.1:9090/api/v1/keys MASTER=CONSA SLAVE=CONSB bash ci/test-kms.sh
 ```
 
 ### Test Cases (ref: ETSI GS QKD 014 V1.1.1)
 
-| # | Method | Endpoint | Description | Spec | Expect |
-| --- | -------- | ---------- | ------------- | ------ | -------- |
-| 01 | POST | /status | Reject POST on status endpoint (GET only) | §5.2 | 405 |
-| 02 | GET | /status | Retrieve KMS status | §5.2, §6.1 | 200 |
-| 03 | POST | /enc\_keys | Request key with empty JSON body `{}`, defaults apply | §6.2 | 200 |
-| 04 | GET | /enc\_keys | Request key with no parameters, defaults apply | §6.2 | 200 |
-| 05 | POST | /enc\_keys?number=1&size=256 | Query params on POST are ignored; the `{}` body applies defaults | §6.2 | 200 |
-| 06 | GET | /enc\_keys?number=1&size=256 | Request key via query params on GET | §6.2 | 200 |
-| 07 | GET | /enc\_keys?number=2&size=256 | Reject unsupported number=2 | §6.2 | 400 |
-| 08 | POST | /enc\_keys | Request key with full JSON body `{"number":1,"size":256}` | §6.2 | 200 |
-| 09 | GET | /enc\_keys | Request key with JSON body on GET `{"number":1,"size":256}` | §6.2 | 200 |
-| 10 | POST | /enc\_keys | Request key with minimum JSON body `{"number":1}` | §6.2 | 200 |
-| 11 | GET | /enc\_keys | Request key with minimum JSON body on GET `{"number":1}` | §6.2 | 200 |
-| 12 | POST | /enc\_keys | Reject POST without JSON body (RFC 8259 validation) | — | 400 |
-| 13 | GET | /enc\_keys | Request key with no body on GET, defaults apply | §6.2 | 200 |
-| 14 | GET | /dec\_keys?key\_ID=... | Retrieve key by ID via query param | §5.4, §6.4 | 200 |
-| 15 | POST | /dec\_keys | Retrieve key by ID via POST `{"key_IDs":[{"key_ID":"..."}]}` | §5.4, §6.4 | 200 |
+`{slave}` and `{master}` are the SAE IDs in the path; the master calls status and enc_keys, the slave dec_keys.
+
+| # | Request | Description | Spec | Expect |
+| --- | --- | --- | --- | --- |
+| 01 | `POST {slave}/status` | status is GET only | §5.2 | 405, error |
+| 02 | `GET {slave}/status` | status | §5.2, §6.1 | 2xx, status |
+| 03 | `POST {slave}/enc_keys` `{}` | every parameter optional | §5.3, §6.2 | 2xx, 1 key of `key_size` |
+| 04 | `GET {slave}/enc_keys` | defaults | §5.3 | 2xx, 1 key of `key_size` |
+| 05 | `POST {slave}/enc_keys?number=1&size=256` `{}` | query parameters on POST: not ETSI 014 | — | 2xx keys, or 400 error |
+| 06 | `GET {slave}/enc_keys?number=1&size=256` | query parameters | §5.3 | 2xx, 1 key of 256 bits |
+| 07 | `GET {slave}/enc_keys?number=<max_key_per_request+1>` | above the KME's limit | §6.1, §6.2 | 400, error |
+| 08 | `POST {slave}/enc_keys` `{"number":1,"size":256}` | JSON key request | §6.2 | 2xx, 1 key of 256 bits |
+| 09 | `GET {slave}/enc_keys` `{"number":1,"size":256}` | JSON body on GET: not ETSI 014 | — | 2xx keys, or 400 error |
+| 10 | `POST {slave}/enc_keys` `{"number":1}` | size defaults to `key_size` | §6.2 | 2xx, 1 key of `key_size` |
+| 11 | `GET {slave}/enc_keys` `{"number":1}` | JSON body on GET: not ETSI 014 | — | 2xx keys, or 400 error |
+| 12 | `POST {slave}/enc_keys` without a body | POST carries the key request | §5.3 | 400, error |
+| 13 | `GET {slave}/enc_keys` without a body | defaults | §5.3 | 2xx, 1 key of `key_size` |
+| 14 | `GET {master}/dec_keys?key_ID=…` | the master's key | §5.4 | 2xx, the same key |
+| 15 | `POST {master}/dec_keys` `{"key_IDs":[{"key_ID":"…"}]}` | the master's key | §5.4, §6.4 | 2xx, the same key |
+| 16 | the request of 15 again | a key is delivered once only | §5.4 | 400, error |
+| 17 | `GET {slave}/dec_keys?key_ID=…` | wrong path: the slave is not the master of this key | §5.4 | 400 or 401, error |
+| 18 | `GET {master}/dec_keys?key_ID=<unknown>` | unknown key | §5.4 | 400, error |
+| 19 | `GET {master}/dec_keys` without `key_ID` | no key ID | §5.4 | 400, error |
+| 20 | `POST {slave}/enc_keys` `{"number":` | invalid JSON | — | 400, error |
+| 21 | `GET {slave}/enc_keys?number=0` | number of keys: 1 or more | §6.2 | 400, error |
+| 22 | `GET {slave}/enc_keys?number=abc` | not a number | — | 400, error |
+| 23 | `GET {slave}/enc_keys?size=255` | size not a multiple of 8 | §6.2 | 400, error |
+| 24 | `POST {slave}/enc_keys` `{"number":"1"}` | number as a string | Table 10 | 400, error |
+| 25 | `GET NOBODY/enc_keys` | unknown slave SAE ID | §5.3 | 400, error |
+| 26 | `POST {master}/dec_keys` `{"key_IDs":[]}` | no key ID | §6.4 | 400, error |
+| 27 | `DELETE {slave}/enc_keys` | a method the API does not have | — | 405, error |
+
+doronicum passes every check (`# Finished … 83 passed, 0 failed`). The deprecated `tools/mock.go` fails 16, 17, 18 and 25 (25: a plain-text 404 instead of an ETSI 014 error), see [Known Simulator Limitations](#known-simulator-limitations).
 
 ### Sample Output
 
-> **Note:** UUIDs, key material, and status counts are pseudo-random and will differ on each run. The output below is a representative snapshot.
+doronicum (`ghcr.io/arnika-project/doronicum:latest`) on `127.0.0.1:8080`. Each case prints its request (`[CMD]`), the answer, and one line per check: status code, `Content-Type`, data format, and for 14 and 15 the key comparison. Key IDs and key material are pseudo-random and differ on every run.
 
 ```shell
-# Started at 2026-04-07 21:00:43
+# Started at 2026-12-05 15:53:43: master CONSA, slave CONSB at http://127.0.0.1:8080/api/v1/keys
+…
+# Finished at 2026-12-05 15:53:44 — 83 passed, 0 failed
+```
+
+<details>
+<summary>Full output (27 cases, 83 checks)</summary>
+
+```shell
+# Started at 2026-12-05 15:53:43: master CONSA, slave CONSB at http://127.0.0.1:8080/api/v1/keys
 ---
-01: POST /status (expect 405)
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/status' -H "Content-Type: application/json" -d '{}'
-HTTP 405
+01: POST status, GET only (§5.2): refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/status' -H "Content-Type: application/json" -d '{}'
 {"message":"Method not allowed"}
+[PASS] HTTP 405 (want 405)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
 ---
-02: GET /status
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/status'
-HTTP 200
-{"source_KME_ID":"CONSA","target_KME_ID":"CONSB","master_SAE_ID":"CONSA","slave_SAE_ID":"CONSB","key_size":256,"stored_key_count":6413,"max_key_count":6413,"max_key_per_request":1,"max_key_size":256,"min_key_size":256,"max_SAE_ID_count":0}
+02: GET status (§5.2, §6.1)
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/status'
+{"source_KME_ID":"CONSA","target_KME_ID":"CONSA","master_SAE_ID":"CONSA","slave_SAE_ID":"CONSB","key_size":256,"stored_key_count":100000,"max_key_count":100000,"max_key_per_request":128,"max_key_size":8192,"min_key_size":64,"max_SAE_ID_count":0}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] status (§6.1, Table 9): every required field
 ---
-03: POST /enc_keys (empty body)
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys' -H "Content-Type: application/json" -d '{}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-721b-46b8-bd63-8fdb197b54cd","key":"0ntG1r54QnJCM0v2aTLQ28GYDmc5RcIwdZ1+qSWEFXg="}]}
+03: POST enc_keys {}: every parameter optional (§5.3, §6.2)
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{}'
+{"keys":[{"key_ID":"ffffffff-0100-4eeb-883d-24d2885bcb56","key":"NxI9bs9lYJvfITuZ3K1s431XcVu65J9EoXFybWW6S1w="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-04: GET /enc_keys
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-fa8b-41b4-94f5-d07f3313b58c","key":"ISHBOsNY8CwD6tmnZBUaSyuEB2qthr8ZMGH6U4d2dqY="}]}
+04: GET enc_keys, defaults (§5.3)
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys'
+{"keys":[{"key_ID":"ffffffff-0100-4429-95ef-e8294ddc9cc8","key":"rfiHRq0/5q2DIERMlWsfSH3RbI25vHE+BFzrEgqaiqA="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-05: POST /enc_keys?number=1&size=256
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys?number=1&size=256' -H "Content-Type: application/json" -d '{}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-4468-45f5-83ba-9232a79e8af1","key":"JzhXrleBmuCwe5GKNDA1b288W/5Dw/axpfHyv4lO948="}]}
+05: POST enc_keys?number=1&size=256 with body {}: query on POST, not ETSI 014: served or refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?number=1&size=256' -H "Content-Type: application/json" -d '{}'
+{"keys":[{"key_ID":"ffffffff-0100-4a96-8929-476f59252d34","key":"sKQw5N1lc+PcbBN3sTUZ62D741l754JsX4TtoYzsZYg="}]}
+[PASS] HTTP 200 (want 2xx|400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s), key_ID a UUID
 ---
-06: GET /enc_keys?number=1&size=256
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys?number=1&size=256'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-e6dc-4f9d-87a3-ea521150d2cc","key":"QkgxWa/0dEDuFy2AOzZegG215PAYsb6QaKu49e5T0GQ="}]}
+06: GET enc_keys?number=1&size=256 (§5.3)
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?number=1&size=256'
+{"keys":[{"key_ID":"ffffffff-0100-4c4f-85f7-b36107812c1f","key":"0gD8P/P1aHCOKR5omVZ0UjIKi7vWrrf3maCFqkxwAR0="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-07: GET /enc_keys?number=2&size=256 (expect 400)
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys?number=2&size=256'
-HTTP 400
-{"message":"unsupported number: 2"}
+07: GET enc_keys?number=129, above max_key_per_request 128 (§6.1, §6.2): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?number=129&size=256'
+{"message":"unsupported number: 129 (1..128)"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
 ---
-08: POST /enc_keys with {"number":1,"size":256}
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys' -H "Content-Type: application/json" -d '{"number":1,"size":256}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-2092-468e-90ec-c78fc29a610d","key":"QFK8FNTJh367782XyYmGYF/IHwbAh7QKphXxqo+df5o="}]}
+08: POST enc_keys {"number":1,"size":256} (§6.2)
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":1,"size":256}'
+{"keys":[{"key_ID":"ffffffff-0100-4abc-9568-f94e236cb0ff","key":"y7tKl059EQAgTISEGIISCLuSMfmWY9ajPkJw0wRkotk="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-09: GET /enc_keys with {"number":1,"size":256}
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys' -H "Content-Type: application/json" -d '{"number":1,"size":256}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-4d45-46a5-8cb2-ed4176f2ce42","key":"aZa6LImAVHIJoF0mn0N/HW7LjEVULPN7S0CK4+7OfiE="}]}
+09: GET enc_keys with body {"number":1,"size":256}: body on GET, not ETSI 014: served or refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":1,"size":256}'
+{"keys":[{"key_ID":"ffffffff-0100-4591-b6a8-d7076417633f","key":"mrEWmE3C3zcMRq64Rwj+/MABT/gA4RsHfpdaMeZxtZ0="}]}
+[PASS] HTTP 200 (want 2xx|400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-10: POST /enc_keys with {"number":1} (minimum body)
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys' -H "Content-Type: application/json" -d '{"number":1}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-b406-4201-94c5-21655282f164","key":"BIn/PdxFmh6yhcHMdT963QjWKzkoFevSoghWHK/Ugew="}]}
+10: POST enc_keys {"number":1}: size defaults to key_size (§6.2)
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":1}'
+{"keys":[{"key_ID":"ffffffff-0100-450c-a93c-59994f1fc067","key":"O+M85Q+pIVY6cvJmvKd6fzvZpcwWNWcCqdo49HT6FPw="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-11: GET /enc_keys with {"number":1} (minimum body)
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys' -H "Content-Type: application/json" -d '{"number":1}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-c984-451d-b8f3-4efbf28a2859","key":"P/m6EvbDly2VbAqkHBGFPqVauPlCVrr7lZZsL7ziDQs="}]}
+11: GET enc_keys with body {"number":1}: body on GET, not ETSI 014: served or refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":1}'
+{"keys":[{"key_ID":"ffffffff-0100-4b09-8a8f-a46f91b9d47a","key":"E6HutnX+oOo/c/FNalc7KLDmilJP6HmprjMldTQ6wFc="}]}
+[PASS] HTTP 200 (want 2xx|400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-12: POST /enc_keys (no body, expect 400)
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys'
-HTTP 400
+12: POST enc_keys without a body: POST carries the key request (§5.3): refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys'
 {"message":"invalid JSON payload"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
 ---
-13: GET /enc_keys (no body)
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/enc_keys'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-97dc-4c9d-ba08-070cf9e1356e","key":"EKyTMH6otrQwecTIYhB5nlINmMjkfwSG0bGXtG6b4Hk="}]}
+13: GET enc_keys without a body (§5.3)
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys'
+{"keys":[{"key_ID":"ffffffff-0100-4fa7-b0ef-54e78aa01974","key":"VQ5vL9+WVcWVTrVeJ/kYVWPnNTzOlkfy9gdT5bSnW5s="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-14: GET /dec_keys?key_ID=ffffffff-dab1-417b-b515-f3dea7004505
-[CMD] curl -sS -X GET 'http://192.168.3.151:8080/api/v1/keys/CONSA/dec_keys?key_ID=ffffffff-dab1-417b-b515-f3dea7004505'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-dab1-417b-b515-f3dea7004505","key":"rJZggeyDswhi0qm3GdVf7jzgonjDSfqleHlzMFCPyKs="}]}
+14: GET dec_keys?key_ID= on the master's path (§5.4)
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys?key_ID=ffffffff-0100-4376-9704-91023685822a'
+{"keys":[{"key_ID":"ffffffff-0100-4376-9704-91023685822a","key":"bUEYvTPSzpFuNgNzZpTN18iQgWBH/NS2+kiLu/585J0="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-15: POST /dec_keys with {"key_IDs":[{"key_ID":"ffffffff-b9cc-4c7b-9766-e44c53fd22a4"}]}
-[CMD] curl -sS -X POST 'http://192.168.3.151:8080/api/v1/keys/CONSA/dec_keys' -H "Content-Type: application/json" -d '{"key_IDs":[{"key_ID":"ffffffff-b9cc-4c7b-9766-e44c53fd22a4"}]}'
-HTTP 200
-{"keys":[{"key_ID":"ffffffff-b9cc-4c7b-9766-e44c53fd22a4","key":"MVJ6mGIu4fjaGq3wk/sv42Cdyk/jcYjrS2RAY2eo7Ss="}]}
+[PASS] the slave got the master's key ffffffff-0100-4376-9704-91023685822a, same key material
+15: POST dec_keys {"key_IDs":[…]} on the master's path (§5.4, §6.4)
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys' -H "Content-Type: application/json" -d '{"key_IDs":[{"key_ID":"ffffffff-0100-483f-ac6d-a575191d47d4"}]}'
+{"keys":[{"key_ID":"ffffffff-0100-483f-ac6d-a575191d47d4","key":"bYFk7PJVU+aK5CJXzJLnGfNlHMaVtQslE1WmtpZ8+Mo="}]}
+[PASS] HTTP 200 (want 2xx)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] key container (§6.3): 1 key(s) of 256 bits, key_ID a UUID
 ---
-# Finished at 2026-04-07 21:00:43 — 15 passed, 0 failed
+[PASS] the slave got the master's key ffffffff-0100-483f-ac6d-a575191d47d4, same key material
+16: the key of 15 again: a key is delivered once only (§5.4): refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys' -H "Content-Type: application/json" -d '{"key_IDs":[{"key_ID":"ffffffff-0100-483f-ac6d-a575191d47d4"}]}'
+{"message":"one or more keys specified are not found on KME"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+17: dec_keys on the slave's own path: not the master of this key (§5.4): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/dec_keys?key_ID=ffffffff-0100-463c-b775-fea2c656ffa5'
+{"message":"one or more keys specified are not found on KME"}
+[PASS] HTTP 400 (want 400|401)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+18: dec_keys for an unknown key_ID (§5.4): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys?key_ID=00000000-0000-4000-8000-000000000000'
+{"message":"one or more keys specified are not found on KME"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+19: GET dec_keys without key_ID (§5.4): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys'
+{"message":"missing key_ID"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+20: POST enc_keys with invalid JSON: refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":'
+{"message":"invalid JSON payload"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+21: GET enc_keys?number=0 (§6.2: number of keys, 1 or more): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?number=0'
+{"message":"unsupported number: 0 (1..128)"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+22: GET enc_keys?number=abc: refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?number=abc'
+{"message":"invalid number parameter"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+23: GET enc_keys?size=255, not a multiple of 8 (§6.2): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys?size=255'
+{"message":"size shall be a multiple of 8"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+24: POST enc_keys {"number":"1"}, number as a string (Table 10: integer): refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys' -H "Content-Type: application/json" -d '{"number":"1"}'
+{"message":"invalid JSON payload"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+25: enc_keys for an unknown slave SAE ID (§5.3): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/NOBODY/enc_keys'
+{"message":"unknown SAE ID"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+26: POST dec_keys {"key_IDs":[]}: no key ID (§6.4): refused
+[CMD] curl -sS -X POST 'http://127.0.0.1:8080/api/v1/keys/CONSA/dec_keys' -H "Content-Type: application/json" -d '{"key_IDs":[]}'
+{"message":"missing key_ID"}
+[PASS] HTTP 400 (want 400)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+27: DELETE enc_keys, a method the API does not have: refused
+[CMD] curl -sS -X DELETE 'http://127.0.0.1:8080/api/v1/keys/CONSB/enc_keys'
+{"message":"Method not allowed"}
+[PASS] HTTP 405 (want 405)
+[PASS] Content-Type application/json (want application/json, §5)
+[PASS] error (§6.5, Table 13): a message
+---
+# Finished at 2026-12-05 15:53:44 — 83 passed, 0 failed
+```
+
+</details>
+
+A failing check, from the deprecated `tools/mock.go`: an unknown SAE ID answered by Go's default plain-text 404 instead of an ETSI GS QKD 014 error. The run ends with `# Finished … 77 passed, 6 failed` and exit code 1.
+
+```shell
+25: enc_keys for an unknown slave SAE ID (§5.3): refused
+[CMD] curl -sS -X GET 'http://127.0.0.1:8080/api/v1/keys/NOBODY/enc_keys'
+404 page not found
+
+[FAIL] HTTP 404 (want 400)
+[FAIL] Content-Type text/plain; charset=utf-8 (want application/json, §5)
+[FAIL] error (§6.5, Table 13): a message
+---
 ```
 
 ---
