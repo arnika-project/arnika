@@ -34,9 +34,14 @@ jobs:
           cp docs/archify/*.html _site/diagrams/
           cp favicon.ico _site/
           mkdir -p _site/img && cp img/Arnika-logo-tr11024.png _site/img/
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+          test -s _site/index.html
+      # GitHub only (Pages API, artifact runtime token, OIDC): skipped in a local `act` run, which only assembles the site
+      - if: ${{ !env.ACT }}
+        uses: actions/configure-pages@v5
+      - if: ${{ !env.ACT }}
+        uses: actions/upload-pages-artifact@v4
         with:
           path: _site
       - id: deployment
+        if: ${{ !env.ACT }}
         uses: actions/deploy-pages@v4

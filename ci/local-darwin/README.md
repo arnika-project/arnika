@@ -1,7 +1,7 @@
 # Native macOS test
 
 An end-to-end Arnika run on macOS, using **real WireGuard** — two interfaces on
-loopback, the bundled KMS simulator, and two Arnika instances rotating the PSK
+loopback, the KMS simulator (doronicum), and two Arnika instances rotating the PSK
 on both ends. No Docker, no containerlab, no Linux.
 
 The containerlab suite in [`ci/`](../) remains the authority; this is the local
@@ -18,6 +18,18 @@ brew install wireguard-tools wireguard-go
 
 `wireguard-tools` provides `wg` and `wg-quick`; `wg-quick` starts
 `wireguard-go` for you and creates a `utun` device.
+
+The KMS simulator is [doronicum](https://github.com/arnika-project/doronicum):
+`run.sh` downloads the latest
+[release](https://github.com/arnika-project/doronicum/releases) for this Mac
+(`darwin-arm64` or `darwin-amd64`) into the run's log directory, verifies it
+against the release's `SHA256SUMS` and uses it, so it needs network access to
+GitHub. Offline, or for a particular build, `DORONICUM=<path> ./run.sh` uses that
+binary instead. `E2E_KMS=mock ./run.sh` builds and uses the deprecated bundled
+simulator (`tools/mock.go`); it will be removed in a future release.
+
+The peers use the SAE paths of ETSI GS QKD 014: peer a (SAE `CONSA`) has
+`KMS_URL=…/api/v1/keys/CONSB`, peer b (SAE `CONSB`) `…/api/v1/keys/CONSA`.
 
 You also need Go 1.26+ and `sudo`. Root is unavoidable: `wg-quick` creates the
 interfaces, their control sockets belong to root, and Arnika has to be able to
@@ -114,7 +126,7 @@ of a result. A blank line goes in wherever the output changes kind:
 ```text
   ─── cycle 1/3 ─────────────────────────────────
 
-    │ kms| 2026/09/08 10:00:01 [DEBUG] [REQ] method=POST path=/api/v1/keys/CONSA/enc_keys
+    │ kms| 2026/09/08 10:00:01 [DEBUG] [REQ] method=POST path=/api/v1/keys/CONSB/enc_keys
     │ a1| time=2026-09-08T10:00:01.001+02:00 level=INFO msg="sending the key_id to the peer" role=primary key_id=ffffffff-…
     │ a2| time=2026-09-08T10:00:01.001+02:00 level=INFO msg="received a key_id from the peer" role=backup key_id=ffffffff-…
     │ a1| time=2026-09-08T10:00:02.002+02:00 level=INFO msg="round agreed a fresh PQC key" role=primary component=pqc-hpke round=357756369 as=initiator
@@ -674,4 +686,4 @@ sudo wg-quick down ./qcicat2.conf
   CGO_ENABLED=0` — the flags the `Makefile` uses — because the experiment is
   what makes `runtime/secret` exist at all; without it the build fails. On
   darwin the erasure is inert, but the code path is the same one Linux takes.
-  The KMS simulator does not touch `runtime/secret` and is built without it.
+  The deprecated bundled KMS simulator does not touch `runtime/secret` and is built without it.

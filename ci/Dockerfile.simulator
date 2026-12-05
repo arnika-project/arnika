@@ -1,20 +1,4 @@
-FROM golang:1.26-alpine AS builder
-
-WORKDIR /build
-
-COPY go.mod go.sum ./
-RUN go mod download
-
-COPY tools/mock.go .
-
-ENV CGO_ENABLED=0
-
-RUN go build -o /qkd-simulator mock.go
-
-FROM alpine:latest
-
-RUN apk add --no-cache bash iproute2 iputils
-
-COPY --from=builder /qkd-simulator /usr/local/bin/qkd-simulator
-
-CMD ["/usr/local/bin/qkd-simulator"]
+# The KMS simulator for the labs: the latest doronicum, with qkdpki (https://github.com/arnika-project/doronicum).
+# ci/e2e builds this with --pull, so every run gets the current image. The legacy tools/mock.go
+# simulator is ci/Dockerfile.mock (deprecated).
+FROM ghcr.io/arnika-project/doronicum:latest

@@ -1,0 +1,34 @@
+# Version updates; security updates are on in the repository settings and keep working without this file.
+# Images on a :latest tag (alpine, ghcr.io/arnika-project/doronicum in ci/Dockerfile.simulator) have no
+# version for Dependabot to bump: the e2e lab pulls doronicum:latest on every run instead.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: ["/", "/ci/e2e"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: ["/ci", "/ci/namespaces"]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      docker:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      github-actions:
+        patterns: ["*"]

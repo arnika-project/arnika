@@ -177,9 +177,12 @@ Earlier releases read the key via file from an external PQC provider, configured
 
 ## Build from Source
 
-Arnika 2.x lives on the `main` branch, so both binaries are built from source rather than
-downloaded from a release. They are statically linked and self-contained: build once per
-architecture and copy the binaries to both hosts, or repeat these steps on Alice and Bob.
+Releases from v2.x on ship prebuilt, statically linked binaries for Linux and macOS (amd64,
+arm64): `arnika-<version>-<os>-<arch>.tar.gz`, the PQC-only build `arnika-pqc-only-…` and the
+MikroTik build `arnika-mikrotik-<version>-linux-arm64.tar.gz`, with `SHA256SUMS`
+([QUICKSTART.md, step 1](QUICKSTART.md#1-install-arnika-and-qkdpki-both-hosts) installs one). To
+build from source instead: the binary is self-contained, so build once per architecture and copy
+it to both hosts, or repeat these steps on Alice and Bob.
 
 - Install the build dependencies. Go **1.26 or newer** is required and distribution packages are
   usually older, so install the official toolchain:
@@ -221,20 +224,11 @@ architecture and copy the binaries to both hosts, or repeat these steps on Alice
   > router instead, build with `make build-mikrotik` and follow
   > [`docs/wireguard-mikrotik.md`](docs/wireguard-mikrotik.md) rather than the steps below.
 
-- Build the KMS simulator, only if you intend to use the bundled simulator instead of a real
-  ETSI GS QKD 014 KMS:
-
-  ```bash
-  go build -o build/kms ./tools
-  ```
-
-  The simulator does not use `runtime/secret`, so it needs no `GOEXPERIMENT`.
-
-- Confirm both binaries are present and self-contained:
+- Confirm the binary is present and self-contained:
 
   ```bash
   ls -l build/
-  file build/arnika build/kms      # "statically linked"
+  file build/arnika      # "statically linked"
   ```
 
   To cross-build for another architecture (e.g. on an amd64 workstation for an arm64 host):
@@ -246,40 +240,70 @@ architecture and copy the binaries to both hosts, or repeat these steps on Alice
 ## KMS Installation
 
 > [!NOTE]
-> Only required if you use the bundled KMS simulator instead of a real ETSI GS QKD 014 KMS. See
-> [`KMS.md`](KMS.md) for its endpoints and limitations.
+> Only required if you test without a real ETSI GS QKD 014 KMS.
+> [doronicum](https://github.com/arnika-project/doronicum) simulates one: one KME on each host,
+> **kme-a** on Alice (SAE `sae-a`) and **kme-b** on Bob (SAE `sae-b`), the two ends of one simulated
+> QKD link. Like the two devices of a real QKD link, they share a secret, `KEY_SEED`, and each
+> computes the same keys from it: nothing is sent between them, so Alice's and Bob's KME need no
+> connection to each other. Its keys are pseudo-random and held in memory: test use only.
+>
+> The bundled simulator (`tools/mock.go`) is deprecated and will be removed in a future release. It
+> cannot do this: two separate instances do not share keys, so it only works with both peers on
+> one simulator. See [`KMS.md`](KMS.md).
+
+- Once, on either host: make the link secret and copy it to the other host over a secure channel:
+
+  ```bash
+  openssl rand -hex 32      # or: doronicum seed
+  ```
 
 Run on both Alice and Bob:
 
-- Create the KMS directory:
+- Install the latest doronicum release (pick `linux-amd64` or `linux-arm64`), checksum verified:
 
   ```bash
+  P=linux-amd64
+  V=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/arnika-project/doronicum/releases/latest | sed 's#.*/##')
+  curl -fsSLO "https://github.com/arnika-project/doronicum/releases/download/$V/doronicum-$V-$P.tar.gz"
+  curl -fsSLO "https://github.com/arnika-project/doronicum/releases/download/$V/SHA256SUMS"
+  sha256sum -c --ignore-missing SHA256SUMS
+  tar -xzf "doronicum-$V-$P.tar.gz" "doronicum-$P"
+
   sudo mkdir -p /opt/kms
+  sudo install -o root -g root -m 0755 "doronicum-$P" /opt/kms/doronicum
+  sudo ln -sf /opt/kms/doronicum /usr/local/sbin/doronicum
   ```
 
-- Install the KMS simulator binary built in [Build from Source](#build-from-source):
+- Create the KME's settings. `NODE` picks the end of the link, `KEY_SEED` is the secret from above
+  (the same on both hosts), and `LISTEN` keeps the plain HTTP port on this host:
+
+  **For Alice** (kme-a, SAE `sae-a`):
 
   ```bash
-  sudo install -o root -g root -m 0755 ~/arnika/build/kms /opt/kms/kms
+  sudo tee /opt/kms/kms.env > /dev/null << EOF
+  NODE="a"
+  KEY_SEED="<SHARED_KEY_SEED>"
+  LISTEN="127.0.0.1:8080"
+  EOF
+
+  sudo chmod 600 /opt/kms/kms.env
   ```
 
-- Create a symlink to the binary:
+  **For Bob** (kme-b, SAE `sae-b`): the same with `NODE="b"`.
 
-  ```bash
-  sudo ln -sf /opt/kms/kms /usr/local/sbin/kms
-  ```
-
-- Create a systemd service for KMS:
+- Create a systemd service for the KME:
 
   ```bash
   sudo tee /etc/systemd/system/kms.service > /dev/null << EOF
   # /etc/systemd/system/kms.service
   [Unit]
-  Description=KMS ETSI014 Simulator on http://127.0.0.1:8080
+  Description=doronicum KMS simulator (ETSI GS QKD 014) on http://127.0.0.1:8080
 
   [Service]
   Type=simple
-  ExecStart=/opt/kms/kms
+  EnvironmentFile=/opt/kms/kms.env
+  ExecStart=/opt/kms/doronicum
+  DynamicUser=yes
   Restart=on-failure
 
   [Install]
@@ -294,6 +318,20 @@ Run on both Alice and Bob:
   sudo systemctl enable kms.service
   sudo systemctl start kms.service
   ```
+
+- Check it, as the local SAE asking about the peer's (on Alice `sae-b`, on Bob `sae-a`):
+
+  ```bash
+  curl -s http://127.0.0.1:8080/api/v1/keys/sae-b/status; echo     # Alice
+  curl -s http://127.0.0.1:8080/api/v1/keys/sae-a/status; echo     # Bob
+  ```
+
+> [!TIP]
+> To test the KMS connection as with a real KMS, over HTTPS with client certificates (the
+> `CERTIFICATE`, `PRIVATE_KEY` and `CA_CERTIFICATE` settings below), make the certificates with
+> `qkdpki` (in the same release) and add `TLS_LISTEN`: see doronicum's
+> [quick start](https://github.com/arnika-project/doronicum/blob/main/docs/QUICKSTART.md) and
+> [manual §3, §4 and §8](https://github.com/arnika-project/doronicum/blob/main/docs/DORONICUM.md#4-a-pair-over-mutual-tls).
 
 ## Arnika Installation
 
@@ -407,10 +445,10 @@ Run on both Alice and Bob:
   <!-- -->
 
   > [!NOTE]
-  > The `KMS_URL` above points at a real KMS. With the bundled simulator instead, use
-  > `http://127.0.0.1:8080/api/v1/keys/CONSA` on Alice and `.../CONSB` on Bob, and leave
-  > `CERTIFICATE`, `PRIVATE_KEY` and `CA_CERTIFICATE` unset — the simulator is HTTP-only and
-  > needs no client certificate.
+  > The `KMS_URL` above points at a real KMS. With doronicum from [KMS Installation](#kms-installation)
+  > instead, use `http://127.0.0.1:8080/api/v1/keys/sae-b` on Alice and `.../sae-a` on Bob: as with a
+  > real KMS, the path names the other SAE (ETSI GS QKD 014). Leave `CERTIFICATE`, `PRIVATE_KEY` and
+  > `CA_CERTIFICATE` unset while doronicum serves plain HTTP on `127.0.0.1`.
 
 - Create a systemd service for Arnika:
 
@@ -563,7 +601,7 @@ Run on both Alice and Bob:
   wg showconf qcicat0
 
   # For KMS mode
-  tmux new -d -s kms '/opt/kms/kms' \;
+  tmux new -d -s kms 'set -a; . /opt/kms/kms.env; set +a; exec /opt/kms/doronicum' \;
 
   # Arnika: source the env file, so ARNIKA_PSK never appears in a process's command line
   tmux new -d -s arnika 'set -a; . /opt/arnika/arnika.env; set +a; exec /opt/arnika/arnika' \;

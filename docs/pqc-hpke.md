@@ -312,14 +312,15 @@ ARNIKA_PSK="<same 32+ byte secret on both peers>" \
 INTERVAL=120s \
 MODE=QkdAndPqcRequired \
 PQC_ENABLED=true \
-KMS_URL="https://kms-a.example:8443/api/v1/keys/CONSA" \
+KMS_URL="https://kms-a.example:8443/api/v1/keys/CONSB" \
 WIREGUARD_INTERFACE=qcicat0 \
 WIREGUARD_PEER_PUBLIC_KEY="<bob's public key>" \
 arnika
 ```
 
 Bob, the BACKUP, is the same with `LISTEN_ADDRESS=10.0.0.2:9999` instead of
-`SERVER_ADDRESS`, his own `KMS_URL` and Alice's public key.
+`SERVER_ADDRESS`, his own `KMS_URL` (naming Alice's SAE, `CONSA`: ETSI GS QKD 014 puts the other
+SAE in the path) and Alice's public key.
 
 The startup banner reports the agreement settings:
 
