@@ -32,7 +32,7 @@ jobs:
 
   test:
     name: Test
-    runs-on: ubuntu-24.04 # ubuntu-26.04 denies wg reading the lab's key file (fopen: Permission denied)
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v6
@@ -52,7 +52,7 @@ jobs:
 
   e2e:
     name: End-to-end container lab (${{ matrix.kms }})
-    runs-on: ubuntu-24.04 # ubuntu-26.04 denies wg reading the lab's key file (fopen: Permission denied)
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:

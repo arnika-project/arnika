@@ -268,10 +268,11 @@ func startLab(t *testing.T, m mode) *lab {
 
 	for _, n := range l.nodes() {
 		n.exec(t, `set -e
-			printf '%%s' %q > /tmp/wg.key
+			mkdir -p /etc/wireguard
+			(umask 077 && printf '%%s' %q > /etc/wireguard/wg.key)
 			ip link add dev wg0 type wireguard
 			ip addr add %s/24 dev wg0
-			wg set wg0 private-key /tmp/wg.key listen-port %s
+			wg set wg0 private-key /etc/wireguard/wg.key listen-port %s
 			wg set wg0 peer %q allowed-ips %s/32 endpoint %s:%s
 			ip link set wg0 up`,
 			n.priv, n.wgIP, wgPort, n.peer.pub, n.peer.wgIP, n.peer.name, wgPort)
@@ -435,17 +436,20 @@ func (n *node) loggedSince(t *testing.T, mark int, pattern string) bool {
 	return strings.TrimSpace(out) != "0"
 }
 
+// Key files wg reads live in /etc/wireguard: Ubuntu 26.04's AppArmor profile for /usr/bin/wg allows
+// no other files, and it applies inside the privileged node containers too (issue #53).
 func (n *node) setPSK(t *testing.T, psk string) {
 	t.Helper()
-	n.exec(t, "printf '%%s' %q | wg set wg0 peer %q preshared-key /dev/stdin", psk, n.peer.pub)
+	n.exec(t, "(umask 077 && printf '%%s' %q > /etc/wireguard/psk) && wg set wg0 peer %q preshared-key /etc/wireguard/psk", psk, n.peer.pub)
 }
 
 func (n *node) resetSession(t *testing.T, psk string) {
 	t.Helper()
 	n.exec(t, `set -e
 		wg set wg0 peer %q remove
-		printf '%%s' %q | wg set wg0 peer %q allowed-ips %s/32 endpoint %s:%s \
-			persistent-keepalive 10 preshared-key /dev/stdin`,
+		(umask 077 && printf '%%s' %q > /etc/wireguard/psk)
+		wg set wg0 peer %q allowed-ips %s/32 endpoint %s:%s \
+			persistent-keepalive 10 preshared-key /etc/wireguard/psk`,
 		n.peer.pub, psk, n.peer.pub, n.peer.wgIP, n.peer.name, wgPort)
 }
 

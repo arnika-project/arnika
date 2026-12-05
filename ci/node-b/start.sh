@@ -13,7 +13,9 @@ done
 echo "Setting up WireGuard interface..."
 ip link add dev wg0 type wireguard
 ip addr add 172.16.0.2/24 dev wg0
-wg set wg0 private-key /etc/arnika/node-b.key listen-port 51820
+# wg may only read key files under /etc/wireguard: Ubuntu 26.04 AppArmor (issue #53)
+install -D -m 600 /etc/arnika/node-b.key /etc/wireguard/node-b.key
+wg set wg0 private-key /etc/wireguard/node-b.key listen-port 51820
 wg set wg0 peer "$(cat /etc/arnika/node-a.pub)" allowed-ips 172.16.0.1/32 endpoint 10.0.0.1:51820
 ip link set wg0 up
 

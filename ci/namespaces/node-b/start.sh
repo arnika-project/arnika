@@ -8,8 +8,10 @@ ip link set wg0 netns arnika-ns-b
 
 ip -n arnika-ns-b addr add 172.16.0.2/24 dev wg0
 
+# wg may only read key files under /etc/wireguard: Ubuntu 26.04 AppArmor (issue #53)
+install -D -m 600 /etc/arnika/node-b.key /etc/wireguard/node-b.key
 ip netns exec arnika-ns-b wg set wg0 \
-    private-key /etc/arnika/node-b.key \
+    private-key /etc/wireguard/node-b.key \
     listen-port 51820
 
 ip netns exec arnika-ns-b wg set wg0 \
