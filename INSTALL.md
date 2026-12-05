@@ -177,9 +177,12 @@ Earlier releases read the key via file from an external PQC provider, configured
 
 ## Build from Source
 
-Arnika 2.x lives on the `main` branch, so both binaries are built from source rather than
-downloaded from a release. They are statically linked and self-contained: build once per
-architecture and copy the binaries to both hosts, or repeat these steps on Alice and Bob.
+Releases from v2.x on ship prebuilt, statically linked binaries for Linux and macOS (amd64,
+arm64): `arnika-<version>-<os>-<arch>.tar.gz`, the PQC-only build `arnika-pqc-only-…` and the
+MikroTik build `arnika-mikrotik-<version>-linux-arm64.tar.gz`, with `SHA256SUMS`
+([QUICKSTART.md, step 1](QUICKSTART.md#1-install-arnika-and-qkdpki-both-hosts) installs one). To
+build from source instead: the binary is self-contained, so build once per architecture and copy
+it to both hosts, or repeat these steps on Alice and Bob.
 
 - Install the build dependencies. Go **1.26 or newer** is required and distribution packages are
   usually older, so install the official toolchain:

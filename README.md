@@ -211,16 +211,34 @@ Go **1.26 or newer** is required (see `go.mod`).
 
 ---
 
+# Quick start
+
+**[QUICKSTART.md](QUICKSTART.md)**: two hosts with WireGuard to a rotating pre-shared key, first with PQC only (`MODE=PqcOnly`: no QKD, no KMS, usable right away), then with QKD and PQC (`QkdAndPqcRequired`, the default) against the [doronicum](https://github.com/arnika-project/doronicum) QKD KMS simulator, with `qkdpki` for the secrets and certificates.
+
+Each [release](https://github.com/arnika-project/arnika/releases) ships static binaries, checksums in `SHA256SUMS`:
+
+| Archive | Build |
+| --- | --- |
+| `arnika-<version>-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default |
+| `arnika-pqc-only-<version>-<os>-<arch>.tar.gz` | PQC only, without the QKD key reader (build tag `qkd_none`) |
+| `arnika-mikrotik-<version>-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (build tag `wireguard_mikrotik`, [docs/wireguard-mikrotik.md](docs/wireguard-mikrotik.md)) |
+| `kms-<version>-<os>-<arch>.tar.gz` | the deprecated bundled KMS simulator; use [doronicum](https://github.com/arnika-project/doronicum) |
+
+`<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. There is no FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every release binary is a static build. [`ci/release.sh`](ci/release.sh) builds the same archives locally.
+
+---
+
 # Documentation
 
 | Document | Contents |
 | --- | --- |
+| [`QUICKSTART.md`](QUICKSTART.md) | From two hosts to a rotating key: PQC only, then QKD and PQC |
 | [Project website](https://arnika-project.github.io/arnika/) | Overview and interactive architecture diagrams ([`docs/archify/`](docs/archify/)) |
 | [`KEYCONTROL.md`](KEYCONTROL.md) | Developer guide for the key reader / key writer layer |
 | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) | The PQC key agreement (HPKE) that replaces the external PQC provider |
 | [`docs/`](docs/) | One document per key reader / key writer backend |
 | [`CODEFLOW.md`](CODEFLOW.md) | The inter-peer key exchange protocol, step by step |
-| [`KMS.md`](KMS.md) | The bundled ETSI GS QKD 014 KMS simulator |
+| [`KMS.md`](KMS.md) | KMS simulators: doronicum, and the deprecated bundled one |
 | [`SECURITY.md`](SECURITY.md) | Security policy, threat scope, deployment checklist |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution guidelines |
 | [`INSTALL.md`](INSTALL.md) | Step-by-step deployment guide: Ubuntu, build from source, systemd, two peers |
