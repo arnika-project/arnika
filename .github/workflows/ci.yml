@@ -50,8 +50,27 @@ jobs:
           GOEXPERIMENT: runtimesecret
         run: go test -v ./...
 
+  e2e:
+    name: End-to-end container lab (${{ matrix.kms }})
+    runs-on: ubuntu-24.04 # ubuntu-26.04 denies wg reading the lab's key file (fopen: Permission denied)
+    strategy:
+      fail-fast: false
+      matrix:
+        # doronicum is the KMS simulator; mock (tools/mock.go) is deprecated, kept until its removal
+        kms: [doronicum, mock]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+
       - name: End-to-end container lab
-        run: go test -v -timeout 15m ./...
+        env:
+          E2E_KMS: ${{ matrix.kms }}
+        run: go test -v -count=1 -timeout 15m ./... # -count=1: the result depends on the images, which the test cache does not see
         working-directory: ci/e2e
 
   build:
@@ -198,12 +217,11 @@ jobs:
           echo "::endgroup::"
 
           echo "::group::Two tags from the same family must never compile together"
-          for pair in "${QKD[*]}" ; do
-            if go build -tags "$pair" -o /dev/null . 2>/dev/null ; then
-              echo "::error::tags '$pair' built; expected a redeclared factory"
-              exit 1
-            fi
-            echo "-> '$pair' correctly fails"
-          done
+          pair="${QKD[*]}" # the family has two tags, so one pair: all of them together
+          if go build -tags "$pair" -o /dev/null . 2>/dev/null ; then
+            echo "::error::tags '$pair' built; expected a redeclared factory"
+            exit 1
+          fi
+          echo "-> '$pair' correctly fails"
           echo "::endgroup::"
 

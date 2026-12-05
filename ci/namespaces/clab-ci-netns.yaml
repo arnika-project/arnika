@@ -1,3 +1,7 @@
+# qkd-simulator:ci is doronicum: docker build -f ci/Dockerfile.simulator -t qkd-simulator:ci .
+# (deprecated tools/mock.go: docker build -f ci/Dockerfile.mock -t qkd-simulator:ci .)
+# ETSI GS QKD 014 SAE paths: node-a (CONSA) uses .../keys/CONSB, node-b (CONSB) uses .../keys/CONSA.
+
 name: arnika-ci-test-netns
 
 topology:

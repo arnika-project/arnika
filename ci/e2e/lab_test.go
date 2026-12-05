@@ -105,20 +105,43 @@ func (m mode) requires(source string) bool {
 }
 
 func TestMain(m *testing.M) {
-	os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true")
+	if err := os.Setenv("TESTCONTAINERS_RYUK_DISABLED", "true"); err != nil {
+		fmt.Fprintf(os.Stderr, "disable ryuk: %v\n", err)
+		os.Exit(1)
+	}
 
 	tclog.SetDefault(tclog.NewNoopLogger())
+
+	// E2E_KMS picks the KMS simulator: doronicum (default) or the legacy tools/mock.go.
+	simulatorDockerfile := map[string]string{
+		"doronicum": "ci/Dockerfile.simulator",
+		"mock":      "ci/Dockerfile.mock", // deprecated, removed in a future release
+	}
+	kms := os.Getenv("E2E_KMS")
+	if kms == "" {
+		kms = "doronicum"
+	}
+	dockerfile, ok := simulatorDockerfile[kms]
+	if !ok {
+		fmt.Fprintf(os.Stderr, "E2E_KMS=%q: use doronicum or mock\n", kms)
+		os.Exit(1)
+	}
+	fmt.Printf("KMS simulator: %s (%s)\n", kms, dockerfile)
 
 	for _, img := range []struct {
 		name       string
 		dockerfile string
 		buildTags  string
+		pull       bool
 	}{
-		{name: simulatorImage, dockerfile: "ci/Dockerfile.simulator"},
+		{name: simulatorImage, dockerfile: dockerfile, pull: kms == "doronicum"}, // doronicum:latest, never a stale local copy
 		{name: nodeImage, dockerfile: "ci/Dockerfile.node"},
 		{name: qkdNoneImage, dockerfile: "ci/Dockerfile.node", buildTags: "qkd_none"},
 	} {
 		args := []string{"build", "-q", "-f", img.dockerfile, "-t", img.name}
+		if img.pull {
+			args = append(args, "--pull")
+		}
 		if img.buildTags != "" {
 			args = append(args, "--build-arg", "BUILD_TAGS="+img.buildTags)
 		}
@@ -165,7 +188,7 @@ func (l *lab) flush() {
 	}
 	flushing.Lock()
 	defer flushing.Unlock()
-	os.Stdout.Write(l.buf.Bytes())
+	_, _ = os.Stdout.Write(l.buf.Bytes()) // nowhere left to report a failed write to stdout
 	l.buf.Reset()
 }
 
@@ -299,7 +322,7 @@ func (l *lab) kmsLogged(t *testing.T, pattern string) int {
 	if err != nil {
 		t.Fatalf("read the KMS log: %v", err)
 	}
-	defer r.Close()
+	defer func() { _ = r.Close() }() // read-only log stream: a close error loses nothing
 	out, _ := io.ReadAll(r)
 	return strings.Count(string(out), pattern)
 }
@@ -326,7 +349,8 @@ func (l *lab) startPeers(t *testing.T, extra string) {
 
 func (l *lab) startPeer(t *testing.T, n *node, transportPSK, extra string) {
 	t.Helper()
-	kmsEnv := fmt.Sprintf("KMS_URL=http://qkd-simulator:8080/api/v1/keys/%s", n.sae)
+	// ETSI GS QKD 014: the path names the other SAE (slave_SAE_ID for enc_keys, master_SAE_ID for dec_keys).
+	kmsEnv := fmt.Sprintf("KMS_URL=http://qkd-simulator:8080/api/v1/keys/%s", n.peer.sae)
 	if l.mode.qkdNone {
 		kmsEnv = ""
 	}
@@ -398,7 +422,10 @@ func (l *lab) diverged(t *testing.T) bool {
 func (n *node) logLines(t *testing.T) int {
 	t.Helper()
 	var n2 int
-	fmt.Sscan(strings.TrimSpace(n.exec(t, "wc -l < /tmp/arnika.log")), &n2)
+	out := strings.TrimSpace(n.exec(t, "wc -l < /tmp/arnika.log"))
+	if _, err := fmt.Sscan(out, &n2); err != nil {
+		t.Fatalf("%s: line count of /tmp/arnika.log %q: %v", n.name, out, err)
+	}
 	return n2
 }
 
@@ -609,7 +636,7 @@ func (l *lab) sourceCheck(t *testing.T, source, how string) {
 	}
 
 	if how == "down" {
-		if code, out := l.a.run(t, "curl -s -m 2 -o /dev/null -w '%%{http_code}' http://qkd-simulator:8080/api/v1/keys/%s/status", l.a.sae); code == 0 {
+		if code, out := l.a.run(t, "curl -s -m 2 -o /dev/null -w '%%{http_code}' http://qkd-simulator:8080/api/v1/keys/%s/status", l.a.peer.sae); code == 0 {
 			t.Errorf("something answered at qkd-simulator with the KMS stopped (HTTP %s)", strings.TrimSpace(out))
 		} else {
 			l.ok("nothing answered at qkd-simulator for the whole window")

@@ -23,7 +23,7 @@ NETNS_PATH="/var/run/netns/arnika-ns-a"
 
 echo "Waiting for QKD simulator..."
 for _ in {1..30}; do
-    if curl -s http://192.168.100.1:8080/api/v1/keys/CONSB/enc_keys > /dev/null; then
+    if curl -sf http://192.168.100.1:8080/api/v1/keys/CONSB/status > /dev/null; then
         echo "QKD simulator is ready!"
         break
     fi
