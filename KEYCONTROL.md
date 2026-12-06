@@ -169,6 +169,11 @@ Three rules follow from that table and are worth stating explicitly:
    package <pkg>
    ```
 
+   One existing backend departs from this: `wire_wireguard_netlink_netns.go` carries only
+   `wireguard_netlink_netns`, without `&& linux`. A non-Linux build with that tag still
+   fails, because its adapter (`repositories/wgnetlink/netns.go`, `//go:build linux`) is
+   missing, so the error is an undefined symbol rather than an excluded file.
+
    This does not weaken rule 1. Linux is the reference platform (see
    [Platform Support](#platform-support)), so a Linux-constrained adapter stays fully
    covered by `test` and `lint`. What rule 1 forbids is hiding an adapter behind the tag
@@ -269,8 +274,8 @@ code at all, which `go list -tags qkd_none -deps .` confirms independently of
 any byte count.
 
 The `qkdCompiled` constant is what lets the linker drop the code: `main.go`
-guards the whole key_id flow with `if qkdCompiled`, a compile-time constant, so
-in a `qkd_none` binary neither the flow nor the KMS client is emitted. Without
+guards the whole key_id flow with `shouldRunQKD(cfg)` (`qkdCompiled && !cfg.IsPQCOnly()`);
+`qkdCompiled` is a compile-time constant, so in a `qkd_none` binary neither the flow nor the KMS client is emitted. Without
 a QKD reader there is no `key_id` message, and the PRIMARY only initiates the
 PQC rounds: the PSK is set once per PQC round, in the middle of the part of the round
 in which the scheduler never publishes (`nextPQCSetPSKAt`). Both peers derive
@@ -339,8 +344,9 @@ type keyWriterRepository interface {
 - `SetPSK` must be **idempotent and re-resolving**. It is called on every
   rotation interval, so resolve the target peer on each call rather than
   caching a handle or an internal id that a backend restart may invalidate.
-- `KeyWriterService.InvalidateTunnel` is the **fail-safe**. `setPSK` in
-  [`main.go`](main.go) calls it whenever no valid key material is available.
+- `KeyWriterService.InvalidateTunnel` is the **fail-safe**. `invalidate` in
+  [`main.go`](main.go), reached from `buildPSK` and `writePSK`, calls it whenever no valid PSK
+  can be built or the write fails.
   The service generates a fresh random 32-byte PSK with `crypto/rand` and
   passes it through `SetPSK`; adapters do not implement invalidation themselves.
 - Errors are surfaced and logged by the caller; return wrapped errors with

@@ -1,6 +1,10 @@
 package auth
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/fips140"
 	"math"
 	"testing"
 	"time"
@@ -377,5 +381,33 @@ func TestWithinSkewRejectsTimestampsWhoseDifferenceOverflows(t *testing.T) {
 	}
 	if !WithinSkew(now-59, time.Minute) || !WithinSkew(now+59, time.Minute) || WithinSkew(now-61, time.Minute) {
 		t.Fatal("WithinSkew no longer keeps the ±MAX_CLOCK_SKEW window")
+	}
+}
+
+// Older peers seal with cipher.NewGCM and their own random nonce; the format must stay nonce || ciphertext || tag both ways.
+func TestEncryptKeepsTheWireFormatOfOlderPeers(t *testing.T) {
+	if fips140.Enforced() {
+		t.Skip("GODEBUG=fips140=only refuses the older construction itself")
+	}
+	psk := []byte("test-psk-secret-key")
+	msg := []byte("key_id 00000000-0000-4000-8000-000000000001")
+	block, err := aes.NewCipher(deriveKey(psk))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, err := cipher.NewGCM(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonce := bytes.Repeat([]byte{7}, old.NonceSize())
+	if plain, err := Decrypt(psk, old.Seal(nonce, nonce, msg, nil)); err != nil || !bytes.Equal(plain, msg) {
+		t.Fatalf("Decrypt of an older peer's packet = %q, %v", plain, err)
+	}
+	sealed, err := Encrypt(psk, msg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain, err := old.Open(nil, sealed[:old.NonceSize()], sealed[old.NonceSize():], nil); err != nil || !bytes.Equal(plain, msg) {
+		t.Fatalf("an older peer cannot open Encrypt's packet: %q, %v", plain, err)
 	}
 }

@@ -2,6 +2,7 @@
 package config
 
 import (
+	"crypto/fips140"
 	"fmt"
 	"os"
 	"slices"
@@ -98,6 +99,7 @@ func (c *Config) Role() string {
 func (c *Config) PrintStartupConfig() {
 	fmt.Println("=== Arnika Configuration ===")
 	fmt.Printf("Arnika Mode:              %s\n", c.Mode)
+	fmt.Printf("FIPS 140-3 Mode:          %s\n", fipsMode(fips140.Enabled(), fips140.Enforced(), fips140.Version()))
 	fmt.Printf("Arnika Interval:          %s\n", c.Interval)
 	fmt.Printf("Arnika Role:              %s\n", c.Role())
 	fmt.Printf("Arnika PSK:               %s\n", redactSecret(c.ArnikaPSK))
@@ -152,6 +154,19 @@ func (c *Config) PrintStartupConfig() {
 	}
 	fmt.Printf("Max Clock Skew:           %s\n", c.MaxClockSkew)
 	fmt.Println("============================")
+}
+
+// fipsMode tells the validated module (a GOFIPS140=v1.0.0 build) from GODEBUG=fips140=on alone, which runs unvalidated code.
+func fipsMode(enabled, enforced bool, version string) string {
+	switch {
+	case !enabled:
+		return "off"
+	case version == "latest":
+		return "on, Go Cryptographic Module latest: NOT the validated module, build with GOFIPS140=v1.0.0"
+	case enforced:
+		return "on, Go Cryptographic Module " + version + ", enforced (GODEBUG=fips140=only)"
+	}
+	return "on, Go Cryptographic Module " + version
 }
 
 func redactSecret(b []byte) string {

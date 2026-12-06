@@ -175,7 +175,7 @@ To run QKD-only, set `PQC_ENABLED=false` **and** a `MODE` that does not require 
 
 ## golang version
 
-Go **1.27 or newer** is required (see `go.mod`).
+Go **1.27.4 or newer** is required (see `go.mod`).
 
 > [!IMPORTANT]
 > Arnika uses the `runtime/secret` package for memory hardening, which is gated behind a Go
@@ -222,6 +222,7 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 | `arnika-<version>-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default |
 | `arnika-pqc-only-<version>-<os>-<arch>.tar.gz` | PQC only, without the QKD key reader (build tag `qkd_none`) |
 | `arnika-mikrotik-<version>-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (build tag `wireguard_mikrotik`, [docs/wireguard-mikrotik.md](docs/wireguard-mikrotik.md)) |
+| `arnika-fips-<version>-<os>-<arch>.tar.gz` | the default build with the CMVP-validated Go Cryptographic Module v1.0.0 in FIPS 140-3 mode (`GOFIPS140=v1.0.0`, `make build-fips`, [SECURITY.md](SECURITY.md#fips-140-3-mode)) |
 
 `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. There is no FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every release binary is a static build. [`ci/release.sh`](ci/release.sh) builds the same archives locally.
 
@@ -247,13 +248,13 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 
 # Install golang
 
-Arnika requires **Go 1.27+**. Distribution packages are usually older than that, so install the
+Arnika requires **Go 1.27.4+** (the `go` directive in `go.mod`). Distribution packages are usually older than that, so install the
 official toolchain from [go.dev/dl](https://go.dev/dl/):
 
 ## Ubuntu / Debian (amd64)
 
 ```bash
-GOVER=1.27.4            # or any newer 1.27+ release
+GOVER=1.27.4            # or any newer release
 curl -fsSLO https://go.dev/dl/go${GOVER}.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go${GOVER}.linux-amd64.tar.gz
 export PATH=/usr/local/go/bin:$PATH
@@ -280,8 +281,8 @@ go version go1.27.4 linux/amd64
 # Build binaries from source
 
 > [!NOTE]
-> The [release page](https://github.com/arnika-project/arnika/releases) currently carries compiled **v1.x**
-> binaries of **Arnika** and **kms** (mock) only. Until a v2.x release is published, build v2.x from source as below.
+> Prebuilt release archives are listed under [Quick start](#quick-start). There is no KMS simulator
+> archive: use [doronicum](https://github.com/arnika-project/doronicum). To build from source:
 
 Following steps are required to build the binaries from source.
 
@@ -302,7 +303,7 @@ make build
 ```shell
 nean@qcicat01:~/arnika$ make build
 Building arnika
-CGO_ENABLED=0 GOEXPERIMENT=runtimesecret go build -trimpath -ldflags "-w -s -extldflags=-Wl,-Bsymbolic -X 'main.Version=v2.0.0-45-g9da5031' -X 'main.APPName=arnika'"  -o build/arnika .
+CGO_ENABLED=0 GOEXPERIMENT=runtimesecret GOFIPS140=off go build -trimpath -ldflags "-w -s -extldflags=-Wl,-Bsymbolic -X 'main.Version=v2.0.0-45-g9da5031' -X 'main.APPName=arnika'"  -o build/arnika .
 ```
 
 The result is a single binary `arnika` located in the new created subdirecory `build` (`build/arnika`).
@@ -315,6 +316,7 @@ make build                                             # all defaults: netlink +
 make build-netlink                                     # netlink writer (explicit)
 make build-mikrotik                                    # MikroTik RouterOS REST API writer
 make build-pqc-only                                    # qkd_none: no KMS client, 40 % smaller
+make build-fips                                        # FIPS 140-3 mode, validated Go Cryptographic Module v1.0.0
 make build BUILD_TAGS="wireguard_mikrotik qkd_none"    # long form, any combination
 ```
 
@@ -327,6 +329,7 @@ the individual backends.
 ./build/arnika
 === Arnika Configuration ===
 Arnika Mode:              QkdAndPqcRequired
+FIPS 140-3 Mode:          off
 Arnika Interval:          2m0s
 Arnika Role:              primary
 Arnika PSK:               (set, 44 bytes)
@@ -520,6 +523,24 @@ start without them.
 > The KMS client honours the standard `http_proxy` / `https_proxy` / `no_proxy` environment
 > variables.
 
+### TLS to the KMS: TLS 1.3 with post-quantum key exchange
+
+The KMS client uses Go's TLS defaults with TLS 1.2 as the minimum, so nothing needs configuring:
+
+- **TLS 1.3 first**, with a post-quantum hybrid key exchange (ML-KEM, FIPS 203) whenever the KMS
+  offers one: `X25519MLKEM768` (offered first), `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`
+  (CNSA 2.0). These are the groups [doronicum](https://github.com/arnika-project/doronicum)
+  offers, and against doronicum Arnika negotiates `TLS 1.3 TLS_AES_128_GCM_SHA256 X25519MLKEM768`.
+- **TLS 1.2 fallback** for a KMS without TLS 1.3, with ECDHE. TLS 1.2 has no post-quantum key
+  exchange.
+- **ML-DSA client certificates** (FIPS 204, e.g. `qkdpki setup … --key mldsa65`) work with TLS 1.3
+  only; a TLS 1.2 KMS fails the handshake. The FIPS build cannot load them (see
+  [SECURITY.md](SECURITY.md#fips-140-3-mode)).
+- Not offered: pure `MLKEM1024`; a KMS that accepts only that group fails the handshake.
+- A KMS that offers only classical groups (`X25519`, `P-256`, `P-384`) or only TLS 1.2 is accepted
+  without a warning. To see what was negotiated, check the KMS side: doronicum logs it in each
+  `[DEBUG] [TLS]` line with `DEBUG=true`, and `qkdpki check` prints it.
+
 ## Key reader — PQC
 
 | Variable | Required | Default | Description |
@@ -557,8 +578,15 @@ The namespaced netlink writer (`wireguard_netlink_netns`) adds `WIREGUARD_NETNS_
 
 ## Command line
 
-Arnika takes no configuration flags. `-version` (or `-v`) prints the version and exits, `-help`
-prints the usage.
+Every setting is an environment variable; the only flags are informational:
+
+| Flag | Effect |
+| --- | --- |
+| `-version`, `-v` | prints the version (e.g. `arnika version v2.0.0`) and exits |
+| `-help`, `-h` | prints the usage and exits |
+
+An unknown flag prints the usage and exits with status 2. The version comes from the build:
+`git describe` in the `Makefile`, the tag in `ci/release.sh`, `dev` for a plain `go build`.
 
 ---
 
@@ -574,7 +602,7 @@ changes:
 | Plain, unauthenticated TCP between peers | `ARNIKA_PSK` is mandatory, identical on both peers, at least 32 bytes |
 | PQC key read from `PQC_PSK_FILE` (external provider) | PQC key agreed in-band (`PQC_ENABLED`, on by default); `PQC_PSK_FILE` is no longer read |
 | Default `MODE=AtLeastQkdRequired` | Default `MODE=QkdAndPqcRequired`: both keys mandatory. Set `MODE=AtLeastQkdRequired` to keep the v1 behaviour |
-| `KMS_URL` always required | Not needed for `MODE=PqcOnly`, must be unset in `qkd_none` builds |
+| `KMS_URL` always required | Not needed for `MODE=PqcOnly`; in `qkd_none` builds it must be unset unless `MODE=PqcOnly` |
 | — | New optional settings: `ARNIKA_PEER_TIMEOUT`, `RATE_LIMIT`, `RATE_WINDOW`, `MAX_CLOCK_SKEW`, `LOG_LEVEL`, `PQC_ROUND_INTERVAL`, `PQC_ROUND_TIMEOUT`, `PQC_MAX_KEY_AGE` |
 
 Logs are now structured (`log/slog` text format, e.g. `level=INFO msg="..." role=primary`); update

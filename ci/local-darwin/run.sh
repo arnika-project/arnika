@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # Native macOS end-to-end test: two real WireGuard interfaces on loopback, the
-# bundled KMS simulator, and two Arnika instances rotating the PSK on both ends.
+# doronicum KMS simulator (tools/mock.go with E2E_KMS=mock), and two Arnika instances rotating the PSK on both ends.
 #
 # Each mode is put through its rotation cycles and then four deliberate
 # failures - the KMS frozen, the KMS not running at all, PQC taken away, the PSK
@@ -427,7 +427,7 @@ clean_leftovers() {
     if [ -n "$left" ]; then
         printf '%s\n' "$left" | out
         # SIGCONT first in case one was left stopped: arnika handles SIGTERM
-        # itself (udpserver.go), so a stopped one would sit on the signal.
+        # itself (main.go), so a stopped one would sit on the signal.
         sudo pkill -CONT -f "$PAT_STALE" 2> /dev/null || true
         sudo pkill -f "$PAT_STALE" 2> /dev/null || true
         sleep 1
@@ -753,7 +753,7 @@ pretest() {
 
 # source_check takes one key source away and holds the mode to its contract.
 # Arnika answers a missing *required* source by invalidating the tunnel with a
-# random PSK (main.go setPSK), and each end draws its own, so the two ends
+# random PSK (main.go invalidate), and each end draws its own, so the two ends
 # landing on different keys is the signal. A missing *optional* source must
 # instead leave rotation running, both ends in step on the other source.
 #
@@ -827,12 +827,12 @@ source_check() {
     fi
     start_pair "$mode" "$extra"
 
-    # What arnika should say about its own decision, from main.go setPSK.
+    # What arnika should say about its own decision, from main.go (as ci/e2e expects).
     case "$source $required" in
         "qkd yes") pattern="no QKD key received" ;;
-        "qkd no")  pattern="switching to PQC key" ;;
-        "pqc yes") pattern="Abort since mode is set to" ;;
-        "pqc no")  pattern="switching to QKD key" ;;
+        "qkd no")  pattern="no QKD key, installing a PQC-only PSK" ;;
+        "pqc yes") pattern="failed to retrieve the PQC key" ;;
+        "pqc no")  pattern="no PQC key, falling back to the QKD key" ;;
     esac
 
     if [ "$required" = "yes" ]; then

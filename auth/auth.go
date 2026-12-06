@@ -5,12 +5,10 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/binary"
 	"errors"
-	"io"
 	"runtime/secret"
 	"time"
 )
@@ -84,17 +82,14 @@ func Encrypt(psk, plaintext []byte) ([]byte, error) {
 			encErr = err
 			return
 		}
-		gcm, err := cipher.NewGCM(block)
+		// the module draws the 96-bit nonce and prepends it: the nonce || ciphertext || tag format as before,
+		// and the only GCM construction FIPS 140-3 mode (GODEBUG=fips140=only) accepts
+		gcm, err := cipher.NewGCMWithRandomNonce(block)
 		if err != nil {
 			encErr = err
 			return
 		}
-		nonce := make([]byte, gcm.NonceSize())
-		if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
-			encErr = err
-			return
-		}
-		sealed := gcm.Seal(nonce, nonce, plaintext, nil)
+		sealed := gcm.Seal(nil, nil, plaintext, nil)
 		result = make([]byte, len(sealed))
 		copy(result, sealed)
 	})
@@ -111,19 +106,12 @@ func Decrypt(psk, ciphertext []byte) ([]byte, error) {
 			decErr = errAuth
 			return
 		}
-		gcm, err := cipher.NewGCM(block)
+		gcm, err := cipher.NewGCMWithRandomNonce(block)
 		if err != nil {
 			decErr = errAuth
 			return
 		}
-		nonceSize := gcm.NonceSize()
-		if len(ciphertext) < nonceSize {
-			decErr = errAuth
-			return
-		}
-		nonce := ciphertext[:nonceSize]
-		enc := ciphertext[nonceSize:]
-		plain, err := gcm.Open(nil, nonce, enc, nil)
+		plain, err := gcm.Open(nil, nil, ciphertext, nil) // the nonce is the first 12 bytes; short input fails here
 		if err != nil {
 			decErr = errAuth
 			return
