@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "sequence",
   "meta": {
-    "title": "Arnika v2 - one key rotation interval",
+    "title": "Arnika - one key rotation interval",
     "output": "docs/archify/arnika-rotation.html",
     "quality_profile": "showcase",
     "locale": "en",

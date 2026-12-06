@@ -2,7 +2,7 @@
   "schema_version": 1,
   "diagram_type": "architecture",
   "meta": {
-    "title": "Arnika v2 - one node, ports and adapters",
+    "title": "Arnika - one node, ports and adapters",
     "output": "docs/archify/arnika-architecture.html",
     "quality_profile": "showcase",
     "locale": "en",
