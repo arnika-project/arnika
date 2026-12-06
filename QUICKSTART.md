@@ -73,18 +73,27 @@ PublicKey = <BOB_PUBLIC_KEY>
 AllowedIPs = 10.10.0.2/32
 Endpoint = <BOB_IP>:51820
 PersistentKeepalive = 25
+PresharedKey = <ALICE_DUMMY_PSK>
 ```
 
-On **Bob**, the same with his own private key, `Address = 10.10.0.2/24`, Alice's public key, `AllowedIPs = 10.10.0.1/32` and `Endpoint = <ALICE_IP>:51820`.
+On **Bob**, the same with his own private key, `Address = 10.10.0.2/24`, Alice's public key, `AllowedIPs = 10.10.0.1/32`, `Endpoint = <ALICE_IP>:51820` and his own dummy PSK.
 
-Bring it up on both, then check the tunnel from Alice:
+The `PresharedKey` is a placeholder that Arnika replaces. Each host makes its own with `wg genpsk`, so the two never match:
+
+```bash
+wg genpsk      # a different dummy PSK on each host; never copy it to the other one
+```
+
+> [!IMPORTANT]
+> Always configure a non-matching dummy PSK up front. Without one, WireGuard handshakes without a PSK and the tunnel carries data with classical keys only, before Arnika has set a post-quantum one. With non-matching PSKs, the handshake fails and no data goes through the tunnel until Arnika installs the same post-quantum PSK on both hosts. Arnika talks to its peer over the underlay network (`<BOB_IP>:9999`), not through the tunnel, so the dummy PSK doesn't block it.
+
+Bring it up on both:
 
 ```bash
 sudo wg-quick up wg0
-ping -c 3 10.10.0.2      # on Alice
 ```
 
-There is no `PresharedKey` line: that is the key Arnika sets.
+The tunnel is up, but `ping 10.10.0.2` fails for now: the PSKs don't match yet. It starts working in step 6.
 
 ### 3. The shared secret (once)
 
@@ -148,7 +157,7 @@ Every 30 seconds both hosts install the same new key. Compare a fingerprint of i
 sudo wg show wg0 preshared-keys | awk '{print $2}' | sha256sum | cut -c1-16
 ```
 
-The two fingerprints are the same and change every interval. The tunnel keeps working through every change: `ping 10.10.0.2` on Alice. Alice's log shows each interval as:
+The two fingerprints are the same and change every interval. Now data goes through the tunnel, and it keeps working through every change: `ping 10.10.0.2` on Alice. If a rotation fails, Arnika sets a random PSK and the tunnel stops carrying data again. If you stop Arnika, the last key stays in place. Alice's log shows each interval as:
 
 ```text
 level=INFO msg="round agreed a fresh PQC key" role=primary component=pqc-hpke round=… as=initiator

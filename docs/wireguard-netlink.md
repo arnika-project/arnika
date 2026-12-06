@@ -182,7 +182,9 @@ sudo systemctl enable --now wg-quick@qcicat0
 ```
 
 The `PresharedKey` in the file is only a placeholder to bring the tunnel up —
-Arnika overwrites it on the first rotation. Generate one with `wg genpsk`.
+Arnika overwrites it on the first rotation. Generate one with `wg genpsk` on each peer and never copy
+it to the other: non-matching PSKs keep data out of the tunnel until Arnika has installed the same
+post-quantum PSK on both.
 
 Confirm what Arnika will look for:
 

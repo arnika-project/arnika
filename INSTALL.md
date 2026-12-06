@@ -128,7 +128,7 @@ Run on both Alice and Bob:
 
   [Peer]
   PublicKey = <BOB_PUBLIC_KEY>
-  PresharedKey = <WIREGUARD_PSK>
+  PresharedKey = <ALICE_DUMMY_PSK>
   AllowedIPs = 100.127.255.210/32, 100.127.255.211/32, 10.127.254.10/32, fdac::/64
   Endpoint = <BOB_IP>:53991
   EOF
@@ -145,11 +145,16 @@ Run on both Alice and Bob:
 
   [Peer]
   PublicKey = <ALICE_PUBLIC_KEY>
-  PresharedKey = <WIREGUARD_PSK>
+  PresharedKey = <BOB_DUMMY_PSK>
   AllowedIPs = 100.127.255.82/32, 100.127.255.83/32, 10.127.254.9/32, fdac::/64
   Endpoint = <ALICE_IP>:44222
   EOF
   ```
+
+  `<ALICE_DUMMY_PSK>` and `<BOB_DUMMY_PSK>` are placeholders that Arnika replaces: make each on its own host with
+  `wg genpsk`, so they never match. With non-matching PSKs no data goes through the tunnel until Arnika
+  installs the same post-quantum PSK on both hosts. Without a `PresharedKey`, or with a matching one, the
+  tunnel would carry data before that, with classical keys only.
 
 - Set proper permissions and secure the configuration file:
 
