@@ -28,12 +28,14 @@
  --hybrid:#9B4609;--hybrid-hi:#B5560F;
  --transport:#EC7570;--transport-hi:#F19994;--transport-lo:#B85450;
  --kms:#7CA9A1;--kms-hi:#9CC3BC;--kms-lo:#537C75;--on-dark-fill:#1A140C;
+ --qkd-line:#8F6B00;--pqc-line:#B85305;--kms-line:#537C75;--quantum-line:#547897;
  --shadow-raised:-4px -4px 10px rgba(255,255,255,.95),4px 4px 10px rgba(76,48,15,.16);
  --font-display:"Shrikhand","Cooper Black",Georgia,serif;--font-sans:"IBM Plex Sans",system-ui,sans-serif;--font-mono:"IBM Plex Mono",ui-monospace,monospace}
 @media (prefers-color-scheme:dark){:root{
  --surface:#14110D;--surface-raised:#1F1B16;--surface-sunken:#191612;--banner-ground:#221D17;
  --line:#332D26;--line-strong:#71685C;--ink:#F5EFE3;--ink-muted:#ADA595;--accent:#FDC519;--on-accent:#1A140C;
  --kms:#6C9D9B;--kms-hi:#7BB9B5;--kms-lo:#497875;--on-dark-fill:#14110D;
+ --qkd-line:#FDC519;--pqc-line:#F28C28;--kms-line:#6C9D9B;--quantum-line:#83A6CF;
  --shadow-raised:-3px -3px 8px rgba(255,255,255,.06),4px 4px 10px rgba(0,0,0,.65)}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--surface);color:var(--ink);font:400 16px/26px var(--font-sans)}
@@ -54,20 +56,34 @@ section{padding-block:48px}
 h2{font:600 24px/32px var(--font-sans);margin:0 0 16px}
 h3{font:600 18px/26px var(--font-sans);margin:0 0 8px}
 .lead{color:var(--ink-muted);max-width:720px;margin:0 0 24px}
-.flow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.flow .arrow{font-weight:600;color:var(--ink-muted)}
-.node{border-radius:8px;border:1.5px solid;padding:12px 16px;box-shadow:var(--shadow-raised);font:600 14px/18px var(--font-sans)}
-.node small{display:block;font:500 12px/16px var(--font-mono);margin-top:4px}
-.node--qkd{background:linear-gradient(180deg,var(--qkd-hi),var(--qkd) 55%);border-color:var(--qkd-lo);color:#1A140C}
-.node--pqc{background:linear-gradient(180deg,var(--pqc-hi),var(--pqc) 55%);border-color:var(--pqc-lo);color:#1A140C}
-.node--hybrid{background:linear-gradient(180deg,var(--hybrid-hi),var(--hybrid) 55%);border:3px solid var(--gold);color:#FFFFFF}
-.node--transport{background:linear-gradient(180deg,var(--transport-hi),var(--transport) 55%);border-color:var(--transport-lo);color:#1A140C}
-.node--kms{background:linear-gradient(180deg,var(--kms-hi),var(--kms) 55%);border-color:var(--kms-lo);color:var(--on-dark-fill)}
-.sources{display:flex;flex-direction:column;gap:12px}
+.figure{margin:0;background:var(--surface-raised);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow-raised)}
+.figure figcaption{color:var(--ink-muted);font-size:14px;line-height:22px;margin-top:12px}
+.figure-scroll{overflow-x:auto}
+.keyflow{display:block;width:100%;height:auto;min-width:760px}
+.kf-zone{fill:var(--surface-sunken);stroke:var(--line-strong);stroke-width:1.5;stroke-dasharray:6 6}
+.kf-zl{font:600 12px var(--font-sans);letter-spacing:.06em;fill:var(--ink-muted)}
+.kf-t{font:600 14px var(--font-sans);text-anchor:middle}
+.kf-s{font:400 12px var(--font-sans);text-anchor:middle}
+.kf-l{font:600 13px var(--font-sans)} .kf-mid{text-anchor:middle} .kf-end{text-anchor:end}
+.kf-ink{fill:var(--ink)} .kf-muted{fill:var(--ink-muted)} .kf-dark{fill:#1A140C} .kf-white{fill:#FFFFFF} .kf-on-kms{fill:var(--on-dark-fill)}
+.kf-kms{fill:url(#kf-g-kms);stroke:var(--kms-lo);stroke-width:1.5}
+.kf-pqcbox{fill:url(#kf-g-pqc);stroke:var(--pqc-lo);stroke-width:1.5}
+.kf-tr{fill:url(#kf-g-tr);stroke:var(--transport-lo);stroke-width:1.5}
+.kf-hybrid{fill:url(#kf-g-hy);stroke:var(--gold);stroke-width:3}
+.kf-quantum{fill:none;stroke:var(--quantum-line);stroke-width:2}
+.kf-qkd{stroke:var(--qkd-line);stroke-width:2.5;stroke-dasharray:1 5;stroke-linecap:round}
+.kf-pqc{stroke:var(--pqc-line);stroke-width:2.5;stroke-dasharray:7 5}
+.kf-keyid{stroke:var(--kms-line);stroke-width:2;stroke-dasharray:10 4 2 4}
+.kf-psk{stroke:var(--ink);stroke-width:2.5}
+.kf-tunnel{stroke:var(--transport);stroke-width:6;stroke-linecap:round}
+.kf-qkd-t,.kf-fill-qkd{fill:var(--qkd-line)} .kf-pqc-t,.kf-fill-pqc{fill:var(--pqc-line)} .kf-kms-t,.kf-fill-kms{fill:var(--kms-line)} .kf-fill-ink{fill:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px}
 .card{background:var(--surface-raised);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:var(--shadow-raised)}
 .card p{margin:0 0 12px;color:var(--ink-muted)}
 .card a.more{font-weight:600}
+.card .preview{display:block;margin:0 0 16px;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.card .preview img{display:block;width:100%;height:auto;aspect-ratio:2/1}
+.card .tag{display:block;margin-bottom:4px;font:600 12px/16px var(--font-sans);letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}
 .table-wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;min-width:560px}
 th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -100,33 +116,102 @@ footer{border-top:1px solid var(--line);padding-block:32px;color:var(--ink-muted
     <div class="wrap">
       <h2>How the key is made</h2>
       <p class="lead">Two independent key sources meet in one derivation. Only the derived key reaches WireGuard; neither input is ever installed on its own.</p>
-      <div class="flow" role="img" aria-label="QKD key from the KMS and PQC key from HPKE are combined by HKDF-SHA3-256 into the PSK written to WireGuard">
-        <div class="sources">
-          <div class="node node--kms">QKD KMS<small>ETSI GS QKD 014</small></div>
-          <div class="node node--pqc">PQC agreement<small>HPKE MLKEM1024-P384</small></div>
+      <figure class="figure">
+        <div class="figure-scroll">
+        <svg class="keyflow" viewBox="0 0 1040 470" role="img" aria-labelledby="kf-title kf-desc">
+          <title id="kf-title">How the key is made</title>
+          <desc id="kf-desc">At each site the KMS delivers a QKD key over ETSI GS QKD 014, and the two Arnika peers agree a PQC key with HPKE (ML-KEM-1024 and P-384). HKDF-SHA3-256 combines both into the pre-shared key that Arnika writes into WireGuard. The primary sends the key_id over authenticated UDP, so the backup fetches the same QKD key from its own KMS, and both WireGuard ends hold the same PSK.</desc>
+          <defs>
+            <linearGradient id="kf-g-kms" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--kms-hi)"/><stop offset=".55" style="stop-color:var(--kms)"/></linearGradient>
+            <linearGradient id="kf-g-pqc" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--pqc-hi)"/><stop offset=".55" style="stop-color:var(--pqc)"/></linearGradient>
+            <linearGradient id="kf-g-tr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--transport-hi)"/><stop offset=".55" style="stop-color:var(--transport)"/></linearGradient>
+            <linearGradient id="kf-g-hy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--hybrid-hi)"/><stop offset=".55" style="stop-color:var(--hybrid)"/></linearGradient>
+            <marker id="kf-a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" class="kf-fill-ink"/></marker>
+            <marker id="kf-a-qkd" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" class="kf-fill-qkd"/></marker>
+            <marker id="kf-a-pqc" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" class="kf-fill-pqc"/></marker>
+            <marker id="kf-a-kms" viewBox="0 0 10 10" refX="9" refY="5" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" orient="auto"><path d="M0 0L10 5L0 10z" class="kf-fill-kms"/></marker>
+          </defs>
+
+          <rect class="kf-zone" x="16" y="16" width="352" height="438" rx="16"/>
+          <rect class="kf-zone" x="672" y="16" width="352" height="438" rx="16"/>
+          <text class="kf-zl" x="36" y="44">SITE A · ARNIKA PRIMARY</text>
+          <text class="kf-zl" x="692" y="44">SITE B · ARNIKA BACKUP</text>
+
+          <rect class="kf-kms" x="112" y="64" width="184" height="60" rx="8"/>
+          <text class="kf-t kf-on-kms" x="204" y="90">KMS A</text><text class="kf-s kf-on-kms" x="204" y="109">ETSI GS QKD 014</text>
+          <rect class="kf-kms" x="744" y="64" width="184" height="60" rx="8"/>
+          <text class="kf-t kf-on-kms" x="836" y="90">KMS B</text><text class="kf-s kf-on-kms" x="836" y="109">ETSI GS QKD 014</text>
+          <path class="kf-quantum" d="M296 94 Q304.0 84 312.0 94 Q320.0 104 328.0 94 Q336.0 84 344.0 94 Q352.0 104 360.0 94 Q368.0 84 376.0 94 Q384.0 104 392.0 94 Q400.0 84 408.0 94 Q416.0 104 424.0 94 Q432.0 84 440.0 94 Q448.0 104 456.0 94 Q464.0 84 472.0 94 Q480.0 104 488.0 94 Q496.0 84 504.0 94 Q512.0 104 520.0 94 Q528.0 84 536.0 94 Q544.0 104 552.0 94 Q560.0 84 568.0 94 Q576.0 104 584.0 94 Q592.0 84 600.0 94 Q608.0 104 616.0 94 Q624.0 84 632.0 94 Q640.0 104 648.0 94 Q656.0 84 664.0 94 Q672.0 104 680.0 94 Q688.0 84 696.0 94 Q704.0 104 712.0 94 Q720.0 84 728.0 94 Q736.0 104 744.0 94"/>
+          <text class="kf-t kf-ink" x="520" y="76">QKD link</text>
+          <text class="kf-s kf-muted" x="520" y="122">quantum channel between the KMS</text>
+
+          <line class="kf-qkd" x1="204" y1="126" x2="204" y2="190" marker-end="url(#kf-a-qkd)"/>
+          <text class="kf-l kf-qkd-t" x="216" y="164">QKD key</text>
+          <line class="kf-qkd" x1="836" y1="126" x2="836" y2="190" marker-end="url(#kf-a-qkd)"/>
+          <text class="kf-l kf-qkd-t" x="848" y="164">same QKD key</text>
+
+          <circle class="kf-hybrid" cx="204" cy="240" r="46"/>
+          <text class="kf-t kf-white" x="204" y="237">HKDF</text><text class="kf-s kf-white" x="204" y="255">SHA3-256</text>
+          <circle class="kf-hybrid" cx="836" cy="240" r="46"/>
+          <text class="kf-t kf-white" x="836" y="237">HKDF</text><text class="kf-s kf-white" x="836" y="255">SHA3-256</text>
+
+          <rect class="kf-pqcbox" x="430" y="206" width="180" height="68" rx="8"/>
+          <text class="kf-t kf-dark" x="520" y="234">PQC agreement</text><text class="kf-s kf-dark" x="520" y="254">HPKE ML-KEM-1024 + P-384</text>
+          <line class="kf-pqc" x1="430" y1="240" x2="256" y2="240" marker-end="url(#kf-a-pqc)"/>
+          <text class="kf-l kf-pqc-t kf-mid" x="310" y="228">PQC key</text>
+          <line class="kf-pqc" x1="610" y1="240" x2="784" y2="240" marker-end="url(#kf-a-pqc)"/>
+          <text class="kf-l kf-pqc-t kf-mid" x="730" y="228">PQC key</text>
+
+          <line class="kf-keyid" x1="262" y1="318" x2="778" y2="318" marker-end="url(#kf-a-kms)"/>
+          <text class="kf-l kf-kms-t kf-mid" x="520" y="308">key_id</text>
+          <text class="kf-s kf-muted" x="520" y="338">authenticated UDP (HMAC-SHA256 + AES-256-GCM)</text>
+
+          <line class="kf-psk" x1="204" y1="288" x2="204" y2="356" marker-end="url(#kf-a-ink)"/>
+          <text class="kf-l kf-ink kf-end" x="192" y="328">PSK</text>
+          <line class="kf-psk" x1="836" y1="288" x2="836" y2="356" marker-end="url(#kf-a-ink)"/>
+          <text class="kf-l kf-ink" x="848" y="328">PSK</text>
+          <rect class="kf-tr" x="112" y="360" width="184" height="60" rx="8"/>
+          <text class="kf-t kf-dark" x="204" y="386">WireGuard</text><text class="kf-s kf-dark" x="204" y="405">peer preshared key</text>
+          <rect class="kf-tr" x="744" y="360" width="184" height="60" rx="8"/>
+          <text class="kf-t kf-dark" x="836" y="386">WireGuard</text><text class="kf-s kf-dark" x="836" y="405">peer preshared key</text>
+          <line class="kf-tunnel" x1="300" y1="390" x2="740" y2="390"/>
+          <text class="kf-t kf-ink" x="520" y="374">WireGuard tunnel</text>
+          <text class="kf-s kf-muted" x="520" y="414">same PSK at both ends, a new one every INTERVAL</text>
+        </svg>
         </div>
-        <span class="arrow" aria-hidden="true">→</span>
-        <div class="node node--hybrid">HKDF<small>SHA3-256</small></div>
-        <span class="arrow" aria-hidden="true">→</span>
-        <div class="node node--transport">WireGuard PSK<small>netlink · netns · MikroTik</small></div>
-      </div>
+        <figcaption>Figure 1 — Only the derived key reaches WireGuard. <code>MODE</code> decides which inputs are required; when a required one is missing, Arnika installs a random PSK instead.</figcaption>
+      </figure>
     </div>
   </section>
 
   <section>
     <div class="wrap">
       <h2>Architecture diagrams</h2>
-      <p class="lead">Interactive diagrams generated from the source code. Every box links to the lines it is drawn from.</p>
+      <p class="lead">Drawn from the source code with Archify: every box links to the lines it stands for. Zoom, trace a route, or switch between light and dark.</p>
       <div class="grid">
         <article class="card">
+          <a class="preview" href="diagrams/arnika-architecture.html" tabindex="-1" aria-hidden="true">
+            <picture>
+              <source srcset="img/preview-architecture-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="img/preview-architecture-light.webp" width="968" height="484" alt="" loading="lazy">
+            </picture>
+          </a>
+          <span class="tag">Architecture</span>
           <h3>One node, ports and adapters</h3>
           <p>The KMS reader, the in-band PQC agreement, the peer transport and the key writer around the PSK builder.</p>
-          <a class="more" href="diagrams/arnika-architecture.html">Open the architecture diagram</a>
+          <a class="more" href="diagrams/arnika-architecture.html">Open the architecture diagram →</a>
         </article>
         <article class="card">
+          <a class="preview" href="diagrams/arnika-rotation.html" tabindex="-1" aria-hidden="true">
+            <picture>
+              <source srcset="img/preview-rotation-dark.webp" media="(prefers-color-scheme: dark)">
+              <img src="img/preview-rotation-light.webp" width="968" height="484" alt="" loading="lazy">
+            </picture>
+          </a>
+          <span class="tag">Sequence</span>
           <h3>One key rotation interval</h3>
           <p>Primary and backup agree a PQC round, exchange a QKD <code>key_id</code>, and install the same PSK on both sites.</p>
-          <a class="more" href="diagrams/arnika-rotation.html">Open the rotation sequence</a>
+          <a class="more" href="diagrams/arnika-rotation.html">Open the rotation sequence →</a>
         </article>
       </div>
     </div>

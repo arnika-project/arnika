@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "e51513c9-06bb-49b4-9391-7e115ebb2c39",
+  "receiptId": "a5cf6dfc-327d-4d8a-9a7b-5207b39e1649",
   "status": "current",
   "command": "deliver",
   "type": "sequence",
   "input": "/Users/aneuhold/git/arnika/docs/archify/arnika-rotation.json",
   "output": "/Users/aneuhold/git/arnika/docs/archify/arnika-rotation.html",
   "specification": {
-    "sha256": "1b29303faf4a6da0aace0df59d5b20fccaf937a9f57a7a187f9d1b822bc53b19",
-    "bytes": 4694
+    "sha256": "dce7f2ad98449918892953c043a409734a83ee4e6aab7ca6eb9c3d02b96a28ef",
+    "bytes": 4691
   },
   "artifact": {
-    "sha256": "c015e57939ab82b6ef792d0d38e6e55fde554ef9bdb10f0fa8b5bbe26ae32c96",
-    "bytes": 976624
+    "sha256": "efb561ce52841a2694620969de4c05f3ff5f620923c5c6435b12867f88ecdc6c",
+    "bytes": 976615
   }
 }
