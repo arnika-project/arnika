@@ -39,7 +39,7 @@ sequenceDiagram
         KB-->>B: 8. error
         B->>B: 9. no PSK is installed
         B--xP: 10. no ACK is sent
-        P->>P: 11. no ACK by the end of INTERVAL → clear the built PSK, then 5a
+        P->>P: 11. no ACK by the end of INTERVAL → 5a (nothing to clear: the probe PSK was discarded before sending)
         Note over P,B: neither end moved to the new key
     end
     opt ACK lost, PRIMARY resends

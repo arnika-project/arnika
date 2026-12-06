@@ -50,7 +50,7 @@ repository stays public, forever.
 Commit messages should follow [Conventional Commits](https://www.conventionalcommits.org/), for example
 `feat(keywriter): add MikroTik RouterOS REST key writer`.
 
-Arnika builds with Go 1.27+ and the `runtimesecret` experiment enabled, so run Go commands as:
+Arnika builds with Go 1.27.4+ (see `go.mod`) and the `runtimesecret` experiment enabled, so run Go commands as:
 
 ```sh
 GOEXPERIMENT=runtimesecret go test ./...

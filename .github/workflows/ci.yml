@@ -50,6 +50,13 @@ jobs:
           GOEXPERIMENT: runtimesecret
         run: go test -v ./...
 
+      - name: Run tests in FIPS 140-3 mode (validated module, enforced)
+        env:
+          GOEXPERIMENT: runtimesecret
+          GOFIPS140: v1.0.0 # the CMVP-validated Go Cryptographic Module, as in the arnika-fips release
+          GODEBUG: fips140=only # any algorithm outside the module's approved mode fails
+        run: go test -count=1 ./...
+
   e2e:
     name: End-to-end container lab (${{ matrix.kms }})
     runs-on: ubuntu-latest

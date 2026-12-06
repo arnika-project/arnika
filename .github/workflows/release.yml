@@ -58,6 +58,7 @@ jobs:
             | `arnika-${{ env.TAG }}-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default build |
             | `arnika-pqc-only-${{ env.TAG }}-<os>-<arch>.tar.gz` | PQC only, no QKD key reader: `MODE=PqcOnly` without a KMS |
             | `arnika-mikrotik-${{ env.TAG }}-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (RouterOS container or Linux host) |
+            | `arnika-fips-${{ env.TAG }}-<os>-<arch>.tar.gz` | the default build with the CMVP-validated Go Cryptographic Module v1.0.0 in FIPS 140-3 mode ([SECURITY.md](https://github.com/arnika-project/arnika/blob/main/SECURITY.md#fips-140-3-mode)) |
 
             `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. No FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every binary here is a static build.
             Checksums: `sha256sum -c --ignore-missing SHA256SUMS`. Getting started: [QUICKSTART.md](https://github.com/arnika-project/arnika/blob/main/QUICKSTART.md).

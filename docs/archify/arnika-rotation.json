@@ -10,7 +10,7 @@
       "url": "https://github.com/arnika-project/arnika.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "30a285c2057d3d83249ae2c28a8057797116529b"
+      "revision": "4fcbf8feab32232c639d77383e0d0387c2b222b3"
     }
   },
   "participants": [
@@ -20,13 +20,13 @@
       "sources": [{ "path": "repositories/kms/kms.go", "line": 99, "end_line": 101, "label": "enc_keys" }] },
     { "id": "primary", "type": "backend", "label": "Arnika primary", "sublabel": "SERVER_ADDRESS",
       "sources": [
-        { "path": "main.go", "line": 342, "end_line": 405, "label": "rotateAsPrimary" },
+        { "path": "main.go", "line": 343, "end_line": 406, "label": "rotateAsPrimary" },
         { "path": "transport/server.go", "line": 236, "end_line": 292, "label": "SendKeyID" },
         { "path": "repositories/pqchpke/pqchpke.go", "line": 491, "end_line": 532, "label": "PQC initiator" }
       ] },
     { "id": "backup", "type": "backend", "label": "Arnika backup", "sublabel": "LISTEN_ADDRESS",
       "sources": [
-        { "path": "main.go", "line": 289, "end_line": 330, "label": "runBackup" },
+        { "path": "main.go", "line": 290, "end_line": 331, "label": "runBackup" },
         { "path": "transport/server.go", "line": 160, "end_line": 200, "label": "DATA + ACK" },
         { "path": "repositories/pqchpke/pqchpke.go", "line": 644, "end_line": 690, "label": "PQC responder" }
       ] },

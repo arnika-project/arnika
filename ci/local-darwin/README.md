@@ -31,7 +31,7 @@ simulator (`tools/mock.go`); it will be removed in a future release.
 The peers use the SAE paths of ETSI GS QKD 014: peer a (SAE `CONSA`) has
 `KMS_URL=…/api/v1/keys/CONSB`, peer b (SAE `CONSB`) `…/api/v1/keys/CONSA`.
 
-You also need Go 1.27+ and `sudo`. Root is unavoidable: `wg-quick` creates the
+You also need Go 1.27.4+ and `sudo`. Root is unavoidable: `wg-quick` creates the
 interfaces, their control sockets belong to root, and Arnika has to be able to
 write to them — the same privilege it needs on Linux, where it is
 `CAP_NET_ADMIN`. The script obtains it up front, once, so it cannot fail
@@ -65,7 +65,8 @@ itself, so a process left stopped would otherwise sit on the signal — then
 Old log directories are left in `/tmp` and only counted; remove them with
 `rm -rf /tmp/arnika-darwin.*`.
 
-It builds `arnika` and the KMS simulator, brings the two interfaces up once,
+It builds `arnika`, fetches doronicum (or builds `tools/mock.go` with
+`E2E_KMS=mock`), brings the two interfaces up once,
 **pre-tests WireGuard on its own** (see below — it stops there if the tunnel is
 not working), starts the simulator, and then runs a peer pair in each of the
 three operational modes in turn:
@@ -145,8 +146,9 @@ adjacent without a blank line between. `a1` is peer 9998 on qcicat1, the primary
 `a2` is peer 9999 on qcicat2, the backup.
 
 The simulator needs `DEBUG=true` for its request and response logging, and
-`run.sh` sets it. Arnika's own `[DEBUG]` lines — rejected packets, ACK
-timeouts, dropped PQC frames — are unconditional and need no flag.
+`run.sh` sets it. Arnika's own debug lines (`level=DEBUG`: rejected packets, ACK
+timeouts, dropped PQC frames) are filtered at the default log level; `run.sh`
+starts both peers with `LOG_LEVEL=debug`.
 
 `--quiet` stops the log lines being printed at all and reports only the checks.
 Either way they are written to files, and each mode ends with a count per log so
@@ -191,7 +193,7 @@ when the `SKIP` lines say the most:
        3.9  FAIL  QkdAndPqcRequired kept both ends on one key with no qkd key available
 
   ──────────────────────────────────────────────────────────────────
-  85 tests: 76 passed, 8 failed, 1 skipped   (33 of them intentional)
+  85 tests: 76 passed, 8 failed, 1 skipped   (32 of them intentional)
 
   failed:
   [3.5] MODE=QkdAndPqcRequired: cycle 2/3: the PSK did not change within 30s
@@ -293,7 +295,7 @@ Four 1000-byte pings, so both must grow by more than 2 KB — well clear of the
 so there is no reply and nothing to print; one line comes out:
 
 ```text
-    PASS  traffic traversed the tunnel: utun23 tx +4304 B, utun24 rx +4304 B
+    PASS  traffic traversed the tunnel: utun23[9998] tx +4304 B, utun24[9999] rx +4304 B
 ```
 
 The measurement is one-way by nature, and one direction is enough: a handshake
@@ -330,10 +332,10 @@ handshake at all.
 ### What each mode promises
 
 The contract under test, from `IsQKDRequired` / `IsPQCRequired` in
-[`config/config.go`](../../config/config.go) and the branches of `setPSK` in
+[`config/config.go`](../../config/config.go) and the branches of `buildPSK` in
 [`main.go`](../../main.go):
 
-| `MODE` | PQC | QKD | PSK `setPSK` installs | Invalidates with a random PSK |
+| `MODE` | PQC | QKD | PSK `buildPSK` builds | Invalidates with a random PSK |
 | --- | --- | --- | --- | --- |
 | `QkdAndPqcRequired` *(default)* | must | must | `HKDF(QKD ‖ PQC)` | QKD **or** PQC is missing |
 | `AtLeastQkdRequired` | can fail | must | `HKDF(QKD ‖ PQC)`, else QKD alone | QKD is missing |
@@ -342,7 +344,7 @@ The contract under test, from `IsQKDRequired` / `IsPQCRequired` in
 
 The two fallbacks are **not** symmetric, and the difference is easy to miss:
 
-- **QKD alone** — `setPSK` skips the derivation entirely, so the installed PSK is
+- **QKD alone** — `buildPSK` skips the derivation entirely, so the installed PSK is
   the KMS key **as-is**, never hashed.
 - **PQC alone** — `kdf.DeriveKey` still runs, with the QKD half empty, so the
   installed PSK is `HKDF-SHA3-256(PQC)` rather than the agreed key itself.
@@ -476,40 +478,6 @@ current numbering.
 passes *because* something is broken. The label lives in that list and nowhere
 else, which is where the summary's count comes from.
 
-### Known failures in the QKD column
-
-> [!WARNING]
-> The QKD-gone tests — **x.9/x.10** with the KMS frozen and **x.12/x.13** with
-> it stopped, in all three modes — describe the contract, not current
-> behaviour. They fail today, and the cause is not in this script.
-
-In a binary with a QKD reader compiled in, `setPSK` is only ever reached with a
-key from a **successful** KMS fetch: the PRIMARY has the call in the `else` of
-its `qkd.GetNewKey()` error check, and the BACKUP does `continue` when
-`GetKeyByID` fails. So with no QKD key to be had neither end calls `setPSK` at
-all — it keeps the PSK it already had, `InvalidateTunnel` never runs, and
-`setPSK`'s `len(qkd) == 0` branch, the only place `no QKD key received` and
-`switching to PQC key` are logged, is unreachable.
-
-It makes no difference *how* QKD is gone: a timed-out fetch and a refused one
-both return an error from `GetNewKey`, and that error goes to the same
-the same in-interval retry after `KMS_RETRY_INTERVAL`. So the frozen and the stopped phases fail
-identically, in every mode:
-
-| Tests | Symptom |
-| --- | --- |
-| **3.9/3.10** and **3.12/3.13** (`QkdAndPqcRequired`) | `kept both ends on one key`, and `no QKD key received` never logged |
-| **4.9/4.10** and **4.12/4.13** (`AtLeastQkdRequired`) | same |
-| **5.9/5.10** and **5.12/5.13** (`AtLeastPqcRequired`) | `stopped rotating in step`, and `switching to PQC key` never logged — rotation cannot carry on when nothing calls `setPSK` |
-
-**x.14** and the recoveries **x.11**/**x.15** are unaffected and pass: the
-harness really does take the KMS away, and the pair really does come back once
-it returns.
-
-Making these pass means changing the QKD rotation loop so a failed fetch still
-reaches `setPSK`, which is a decision about Arnika's behaviour rather than about
-this test.
-
 ## The missing-source tests
 
 A mode is a statement about which key source may be absent. Tests
@@ -539,9 +507,9 @@ What each mode must do, with the same expectation for both QKD faults:
 
 | Section, `MODE` | QKD gone (x.9, x.12) | in peer a's log (x.10, x.13) | PQC gone (x.16) | in peer a's log (x.17) |
 | --- | --- | --- | --- | --- |
-| 3 `QkdAndPqcRequired` | invalidate | `no QKD key received` | invalidate | `Abort since mode is set to` |
-| 4 `AtLeastQkdRequired` | invalidate | `no QKD key received` | keep rotating | `switching to QKD key` |
-| 5 `AtLeastPqcRequired` | keep rotating | `switching to PQC key` | invalidate | `Abort since mode is set to` |
+| 3 `QkdAndPqcRequired` | invalidate | `no QKD key received` | invalidate | `failed to retrieve the PQC key` |
+| 4 `AtLeastQkdRequired` | invalidate | `no QKD key received` | keep rotating | `no PQC key, falling back to the QKD key` |
+| 5 `AtLeastPqcRequired` | keep rotating | `no QKD key, installing a PQC-only PSK` | invalidate | `failed to retrieve the PQC key` |
 
 **x.11**, **x.15** and **x.18** are the recoveries: the source is restored, the
 pair restarted, and both ends have to come back onto one fresh key within 30s.
@@ -551,7 +519,7 @@ it does not recognise is silently ignored and would leave a healthy KMS behind a
 check expecting a broken one.
 
 *Invalidate* is Arnika's own answer to a missing required source: rather than
-leave the previous PSK in place, `setPSK` installs a **random** one
+leave the previous PSK in place, `invalidate` installs a **random** one
 (`InvalidateTunnel`), so a failed rotation cannot silently extend the life of
 the key it was meant to replace. Each end draws its own random key, so **the two
 ends landing on different keys is the signal**. *Keep rotating* is the opposite:
@@ -582,11 +550,12 @@ How each source is taken away:
   the end whose decision is deterministic.
 
 Each check asserts **both** halves: the PSK state above, *and* the line Arnika
-logs about its own decision — `no QKD key received`, `Abort since mode is set
-to`, `switching to PQC key`, `switching to QKD key`. The PSK state alone cannot
+logs about its own decision — `no QKD key received`, `failed to retrieve the PQC
+key`, `no QKD key, installing a PQC-only PSK`, `no PQC key, falling back to the
+QKD key` (the strings `ci/e2e` expects too). The PSK state alone cannot
 say the mode *reasoned* correctly, only that something happened. The log line is
 polled rather than grepped once, because Arnika logs the decision just before it
-writes the PSK and the line reaches the file through a pipe and `tee`.
+writes the PSK, and the line reaches the log file a moment later.
 
 Afterwards the source is restored, the pair restarted, and both ends have to
 come back onto one key.

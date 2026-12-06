@@ -466,3 +466,19 @@ func TestParseAcceptsAllThreeKMSCertificates(t *testing.T) {
 		t.Fatalf("Parse: %v", err)
 	}
 }
+
+func TestFipsModeNamesTheModule(t *testing.T) {
+	for _, c := range []struct {
+		enabled, enforced bool
+		version, want     string
+	}{
+		{false, false, "latest", "off"},
+		{true, false, "latest", "on, Go Cryptographic Module latest: NOT the validated module, build with GOFIPS140=v1.0.0"},
+		{true, false, "v1.0.0", "on, Go Cryptographic Module v1.0.0"},
+		{true, true, "v1.0.0", "on, Go Cryptographic Module v1.0.0, enforced (GODEBUG=fips140=only)"},
+	} {
+		if got := fipsMode(c.enabled, c.enforced, c.version); got != c.want {
+			t.Errorf("fipsMode(%t, %t, %q) = %q, want %q", c.enabled, c.enforced, c.version, got, c.want)
+		}
+	}
+}

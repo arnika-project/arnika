@@ -154,8 +154,8 @@ different one.
   one. The index is clock-derived, so looping while the boundary is still ahead
   names the same round again, and a round that finished in milliseconds would be
   re-run until the boundary passed. `TestPQCRunServesEachRoundOnce` pins this.
-- **A failed write costs a retry, not the round.** The initiator retries a
-  failed local write three times at 50 ms spacing. Its socket is unconnected, so
+- **A failed write costs a retry, not the round.** The initiator tries a
+  failed local write up to three times, 50 ms apart. Its socket is unconnected, so
   an ICMP port-unreachable from a listener that is still milliseconds behind at
   startup never surfaces as a write error; those frames are simply lost and the
   round times out. The responder does not retry: it answers the source address
@@ -291,7 +291,7 @@ darwin targets — it depends on nothing platform-bound.
 make build
 ```
 
-Go **1.27 or newer** is required for `crypto/hpke`, and every `go` command needs
+Go **1.27.4 or newer** (the `go` directive in `go.mod`) is required, and every `go` command needs
 `GOEXPERIMENT=runtimesecret`:
 
 ```bash

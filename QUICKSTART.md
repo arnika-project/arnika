@@ -271,12 +271,15 @@ CA_CERTIFICATE="pki/certs/ca.crt"
 Stop Arnika on both hosts (Ctrl-C) and start it again as in [Part 1, step 5](#5-start-arnika-bob-first-then-alice), Bob first. Its settings now show the KMS and `QkdAndPqcRequired`. Each interval, Alice asks kme-a for a QKD key and sends Bob its key ID, Bob fetches the same key from kme-b, and both mix it with the PQC key. The fingerprints from [Part 1, step 6](#6-check) are the same on both hosts again, and the doronicum terminals show one request per interval each. Alice's log now shows each interval as:
 
 ```text
-level=INFO msg="requesting a new QKD key" role=primary
-level=INFO msg="sending the key_id to the peer" role=primary peer=<BOB_IP>:9999
-level=INFO msg="round agreed a fresh PQC key" role=primary component=pqc-hpke round=… as=initiator
+level=INFO msg="requesting a new QKD key" role=primary kms=https://127.0.0.1:8444/api/v1/keys/sae-b
+level=INFO msg="serving this interval" role=primary interval=…
+level=INFO msg="HKDF derivation completed for the QKD+PQC key" role=primary
+level=INFO msg="sending the key_id to the peer" role=primary key_id=… peer=<BOB_IP>:9999
 level=INFO msg="HKDF derivation completed for the QKD+PQC key" role=primary
 level=INFO msg="PSK configured on WireGuard interface" role=primary iface=wg0 peer=…
 ```
+
+The first derivation checks the mode before Alice sends the key ID; the second builds the key she installs once Bob confirms it. The PQC round (`round agreed a fresh PQC key`) runs on its own schedule, so its line can appear anywhere in between.
 
 Done: the tunnel's key now needs both QKD and PQC.
 

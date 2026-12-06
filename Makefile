@@ -4,7 +4,9 @@ VERSION := $(shell git describe --tags --always)
 GO = go
 GOLANGCI_LINT ?= golangci-lint
 
-GO_BUILD_VARS := CGO_ENABLED=0 GOEXPERIMENT=runtimesecret
+# GOFIPS140=v1.0.0: the CMVP-validated Go Cryptographic Module, FIPS 140-3 mode on (make build-fips)
+GOFIPS140 ?= off
+GO_BUILD_VARS = CGO_ENABLED=0 GOEXPERIMENT=runtimesecret GOFIPS140=$(GOFIPS140)
 BUILD_FLAGS = -trimpath -ldflags "-w -s -extldflags=-Wl,-Bsymbolic -X 'main.Version=$(VERSION)' -X 'main.APPName=$(NAME)'"
 BINARY_NAME ?= arnika
 BUILD_DIR ?= build
@@ -28,6 +30,9 @@ build-mikrotik:
 build-pqc-only:
 	$(MAKE) build BUILD_TAGS=qkd_none
 
+build-fips:
+	$(MAKE) build GOFIPS140=v1.0.0 BINARY_NAME=arnika-fips
+
 lint:
 	$(GOLANGCI_LINT) run ./...
 
@@ -44,4 +49,4 @@ test-e2e:
 clean:
 	rm -rf $(BUILD_DIR)/*
 
-.PHONY: default build build-netlink build-mikrotik build-pqc-only lint fmt test-e2e clean
+.PHONY: default build build-netlink build-mikrotik build-pqc-only build-fips lint fmt test-e2e clean

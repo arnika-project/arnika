@@ -139,7 +139,7 @@ AES-256-GCM payload, see [`CODEFLOW.md`](CODEFLOW.md)):
 - Vulnerabilities in Go modules: `golang.zx2c4.com/wireguard/wgctrl`,
   `github.com/mdlayher/genetlink`, `github.com/mdlayher/netlink`, `github.com/mdlayher/socket`,
   `golang.org/x/crypto` (HKDF, SHA-3), `golang.org/x/net`, `golang.org/x/sys`,
-  `github.com/google/uuid`
+  `github.com/google/uuid`, `github.com/containernetworking/plugins` (netns key writer)
 
 ### Mode Downgrade
 
@@ -156,7 +156,7 @@ The following are **out of scope**:
 - Security issues in the Linux kernel Netlink subsystem or kernel WireGuard driver itself
 - Security issues in the underlying OS or hardware
 - Theoretical attacks requiring physical access to the QKD optical channel
-- The KMS mock (`tools/kms`) is **not** intended for production; misconfigurations in
+- The deprecated KMS mock (`tools/mock.go`) is **not** intended for production; misconfigurations in
   development/test environments are out of scope
 - Vulnerabilities in an external PQC key provider. Arnika no longer reads PQC key material from a
   file, so the `PQC_PSK_FILE` attack surface described by
@@ -250,8 +250,9 @@ The role is fixed by the configuration (`config/config.go`, `Parse`, `IsPrimary`
 neither is a startup error.
 
 - **Exactly one peer MUST be the PRIMARY.** Two PRIMARYs have nobody to answer them and two
-  BACKUPs nobody to start an exchange; either way no ACK arrives and both ends invalidate the
-  tunnel every interval, so a misconfiguration fails closed.
+  BACKUPs nobody to start an exchange; either way no key_id is confirmed and no PQC round
+  completes, so the tunnel is invalidated: every interval where QKD is required, otherwise once
+  the PQC key ages out (`PQC_MAX_KEY_AGE`). A misconfiguration fails closed.
 - **The PRIMARY opens no port.** It sends from an unconnected ephemeral socket and accepts only
   replies that pass the same HMAC, direction, type and timestamp checks; a spoofed ICMP error
   cannot fail a send or end its wait. Only the BACKUP's `LISTEN_ADDRESS` is reachable.
@@ -273,6 +274,12 @@ half-configured mutual TLS can no longer fall back silently. A `CA_CERTIFICATE` 
 certificate also aborts startup. Where the KMS requires mutual TLS, configure all three, keep the
 private key `0600` and owned by the Arnika user, and note that `CA_CERTIFICATE` then _replaces_
 the system roots for that connection.
+
+The connection prefers TLS 1.3 with an ML-KEM hybrid key exchange (`X25519MLKEM768`,
+`SecP256r1MLKEM768`, `SecP384r1MLKEM1024`), which protects the delivered QKD keys against "harvest
+now, decrypt later". It falls back to TLS 1.2 (no post-quantum key exchange) and accepts a KMS that
+offers only classical groups, without a warning, so check the negotiated group on the KMS side (see
+[README.md](README.md#tls-to-the-kms-tls-13-with-post-quantum-key-exchange)).
 
 ### KMS Endpoint Security
 
@@ -322,6 +329,55 @@ What replaces it, and what to watch:
   so there is no reflection primitive.
 - **`draft-ietf-hpke-pq` is not yet an RFC.** Pin the Go version and re-verify interoperability on
   upgrade.
+
+### FIPS 140-3 Mode
+
+All of Arnika's cryptography comes from the Go standard library: AES-GCM and HMAC-SHA256 on the
+inter-peer channel, HPKE with ML-KEM-1024 + P-384 for the PQC key, HKDF-SHA3-256 for the hybrid key,
+TLS to the KMS and to a MikroTik router, and the random number generator.
+
+The `arnika-fips` release (`make build-fips`, or any build with `GOFIPS140=v1.0.0`) is built
+against the **CMVP-validated Go Cryptographic Module v1.0.0** and runs it in **FIPS 140-3 approved
+mode** (`fips140=on` by default). The startup configuration says which:
+
+```text
+FIPS 140-3 Mode:          on, Go Cryptographic Module v1.0.0
+```
+
+| Build and setting | Startup line | Meaning |
+| --- | --- | --- |
+| `arnika-fips` | `on, Go Cryptographic Module v1.0.0` | the validated module in approved mode |
+| `arnika-fips` with `GODEBUG=fips140=only` | `…, enforced (GODEBUG=fips140=only)` | as above, and any non-approved algorithm fails instead of running |
+| any other build with `GODEBUG=fips140=on` | `on, Go Cryptographic Module latest: NOT the validated module, …` | approved mode, but unvalidated module code: not FIPS 140-3 |
+| any other build | `off` | — |
+
+CI runs every test with `GOFIPS140=v1.0.0 GODEBUG=fips140=only`, so a code path that needs an
+algorithm outside the module's approved mode fails the build. Operators who want that guarantee at
+run time set `GODEBUG=fips140=only` on `arnika-fips`.
+
+In FIPS mode, TLS to the KMS keeps the ML-KEM hybrid groups (`X25519MLKEM768`, `SecP256r1MLKEM768`,
+`SecP384r1MLKEM1024`) and P-256/P-384, and refuses plain `X25519`. TLS 1.2 still works, with
+approved ECDHE groups and AES-GCM.
+
+What this claim covers, and what it does not:
+
+- **It covers** Arnika's cryptographic operations: `arnika-fips` performs all its cryptographic
+  operations with the CMVP-validated Go Cryptographic Module v1.0.0, running in FIPS 140-3 approved
+  mode. Arnika itself is not a validated module and implements no cryptography of its own, and the
+  module's validation applies to the operating environments named on its CMVP certificate.
+- **WireGuard is outside it.** WireGuard's own cryptography (Curve25519, ChaCha20-Poly1305, BLAKE2s)
+  is not FIPS-approved. Arnika supplies its pre-shared key, so a tunnel protected by Arnika is not a
+  FIPS 140-3 VPN.
+- **Two inter-peer key derivations are approved hash functions, not an approved KDF construction:**
+  the AES-GCM key is SHA-256(`ARNIKA_PSK`) and the HMAC key is SHA-256(label ‖ `ARNIKA_PSK`). Strict
+  mode does not flag them. Moving them to HKDF changes the wire format, so it needs a release in
+  which both peers switch together.
+- **ML-DSA certificates** cannot be used: module v1.0.0 has no ML-DSA, and `arnika-fips` fails to
+  load an ML-DSA `CERTIFICATE`/`PRIVATE_KEY` at startup.
+- **The inter-peer AES-GCM** uses the module's random-nonce construction
+  (`cipher.NewGCMWithRandomNonce`), the only GCM mode strict FIPS mode accepts. Its wire format
+  (12-byte nonce ‖ ciphertext ‖ tag) is the one older Arnika releases use, so mixed versions still
+  interoperate.
 
 ### `ARNIKA_PSK` Rotation
 
@@ -374,10 +430,11 @@ _unfingerprintable_.
   identical on both peers, and `PQC_ROUND_TIMEOUT` is shorter than `PQC_ROUND_INTERVAL`. Disabling
   it with `PQC_ENABLED=false` leaves the PSK dependent on QKD alone
 - [ ] `ARNIKA_PSK` rotation is scheduled for long-lived deployments
-- [ ] The KMS mock (`tools/kms`) is **not** deployed or reachable in production
+- [ ] The deprecated KMS mock (`tools/mock.go`) is **not** deployed or reachable in production
 - [ ] WireGuard `INTERVAL` and Arnika `INTERVAL` are aligned (recommended: `120s`)
-- [ ] Go version `>= 1.27` is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
+- [ ] Go version `>= 1.27.4` (the `go.mod` minimum) is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
   (required by the `runtime/secret` memory hardening; the `Makefile` sets it already)
+- [ ] Where FIPS 140-3 is required: `arnika-fips` is deployed and its startup line reads `FIPS 140-3 Mode: on, Go Cryptographic Module v1.0.0`
 - [ ] Dependency integrity is verified via `go.sum` before building from source
 - [ ] Arnika logs are monitored for `level=ERROR` lines, in particular
   `configuring a random PSK to invalidate the WireGuard session` (the tunnel was cut on purpose)

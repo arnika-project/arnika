@@ -239,7 +239,7 @@ GOEXPERIMENT=runtimesecret go build .                            # default
 GOEXPERIMENT=runtimesecret go build -tags wireguard_netlink .    # explicit
 ```
 
-Release flags, matching the [`Makefile`](../Makefile):
+Release flags, matching [`ci/release.sh`](../ci/release.sh):
 
 ```bash
 CGO_ENABLED=0 GOEXPERIMENT=runtimesecret GOOS=linux GOARCH=amd64 \
@@ -368,7 +368,7 @@ directly testable — the logic corrected in
 thing a table test pins down cheaply.
 
 Until then, the adapter is only exercised end to end by the Docker lab in
-[`ci/e2e`](../ci/e2e/) (`make test-e2e`, also run by the `test` job in
+[`ci/e2e`](../ci/e2e/) (`make test-e2e`, also run by the `e2e` job in
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)), which builds the
 default binary and verifies key injection between two nodes.
 The ordinary suite still compiles and vets the file:

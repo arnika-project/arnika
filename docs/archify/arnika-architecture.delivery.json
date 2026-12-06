@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "e6d9d2a3-5dae-4def-bba2-5fbb4d1a583e",
+  "receiptId": "87c2ad88-4c8d-406c-9d9d-f952ec403e1b",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
   "input": "/Users/aneuhold/git/arnika/docs/archify/arnika-architecture.json",
   "output": "/Users/aneuhold/git/arnika/docs/archify/arnika-architecture.html",
   "specification": {
-    "sha256": "c8f432ea81f36ffb6956a82de8b53f148f6639d2c6f554813af68cda65f1badb",
-    "bytes": 5172
+    "sha256": "6804a2b6c0667332cb328b67f0f39d9dd23b2ed01ddef3c7c59476680c78a2da",
+    "bytes": 5306
   },
   "artifact": {
-    "sha256": "858e1d736a54dd303830082a17da0de10eda67066cca193f1aafda58f47d2bb4",
-    "bytes": 982342
+    "sha256": "fb117b0e7288c3883c340e591d57941dcfec24bb987e98ea5187d11313ee5118",
+    "bytes": 982503
   }
 }
