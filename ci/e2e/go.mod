@@ -1,6 +1,6 @@
 module github.com/arnika-project/arnika/ci/e2e
 
-go 1.26.8
+go 1.27.4
 
 require github.com/testcontainers/testcontainers-go v0.45.0
 

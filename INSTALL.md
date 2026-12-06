@@ -30,7 +30,7 @@ and **Bob** joined by a single WireGuard tunnel.
 - (Optional) KMS client certificates, if your KMS requires mutual TLS
 - Clocks synchronised by NTP on both hosts (set up below): rotation runs on wall-clock interval
   boundaries
-- Build tools to compile Arnika from source: `git`, `make` and a **Go 1.26+** toolchain — see
+- Build tools to compile Arnika from source: `git`, `make` and a **Go 1.27+** toolchain — see
   [Build from Source](#build-from-source)
 
 > [!NOTE]
@@ -38,7 +38,7 @@ and **Bob** joined by a single WireGuard tunnel.
 > the same host. To rotate the PSK on a remote MikroTik router instead, build with the
 > `wireguard_mikrotik` tag and follow
 > [`docs/wireguard-mikrotik.md`](docs/wireguard-mikrotik.md). Building from source requires
-> **Go 1.26+** and `GOEXPERIMENT=runtimesecret` — see [`KEYCONTROL.md`](KEYCONTROL.md).
+> **Go 1.27+** and `GOEXPERIMENT=runtimesecret` — see [`KEYCONTROL.md`](KEYCONTROL.md).
 
 ## Ubuntu System Configuration
 
@@ -189,13 +189,13 @@ MikroTik build `arnika-mikrotik-<version>-linux-arm64.tar.gz`, with `SHA256SUMS`
 build from source instead: the binary is self-contained, so build once per architecture and copy
 it to both hosts, or repeat these steps on Alice and Bob.
 
-- Install the build dependencies. Go **1.26 or newer** is required and distribution packages are
+- Install the build dependencies. Go **1.27 or newer** is required and distribution packages are
   usually older, so install the official toolchain:
 
   ```bash
   sudo apt install -y git make curl
 
-  GOVER=1.26.0        # or any newer 1.26+ release from https://go.dev/dl/
+  GOVER=1.27.4        # or any newer 1.27+ release from https://go.dev/dl/
   curl -fsSLO https://go.dev/dl/go${GOVER}.linux-amd64.tar.gz
   sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go${GOVER}.linux-amd64.tar.gz
   export PATH=/usr/local/go/bin:$PATH
@@ -203,7 +203,7 @@ it to both hosts, or repeat these steps on Alice and Bob.
 
   ```shell
   $ go version
-  go version go1.26.0 linux/amd64
+  go version go1.27.4 linux/amd64
   ```
 
 - Clone the repository:

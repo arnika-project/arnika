@@ -376,7 +376,7 @@ _unfingerprintable_.
 - [ ] `ARNIKA_PSK` rotation is scheduled for long-lived deployments
 - [ ] The KMS mock (`tools/kms`) is **not** deployed or reachable in production
 - [ ] WireGuard `INTERVAL` and Arnika `INTERVAL` are aligned (recommended: `120s`)
-- [ ] Go version `>= 1.26` is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
+- [ ] Go version `>= 1.27` is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
   (required by the `runtime/secret` memory hardening; the `Makefile` sets it already)
 - [ ] Dependency integrity is verified via `go.sum` before building from source
 - [ ] Arnika logs are monitored for `level=ERROR` lines, in particular

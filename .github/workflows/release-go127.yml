@@ -1,4 +1,4 @@
-name: Release (Go 1.26)
+name: Release (Go 1.27)
 
 on:
   workflow_dispatch:
@@ -21,10 +21,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go 1.26
+      - name: Set up Go 1.27
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
 
       - name: Verify Go version
         run: go version
@@ -73,10 +73,10 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Set up Go 1.26
+      - name: Set up Go 1.27
         uses: actions/setup-go@v7
         with:
-          go-version: '1.26'
+          go-version: '1.27'
 
       - name: Verify Go version
         run: go version
@@ -110,12 +110,11 @@ jobs:
             | `arnika-${{ env.TAG }}-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default build |
             | `arnika-pqc-only-${{ env.TAG }}-<os>-<arch>.tar.gz` | PQC only, no QKD key reader: `MODE=PqcOnly` without a KMS |
             | `arnika-mikrotik-${{ env.TAG }}-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (RouterOS container or Linux host) |
-            | `kms-${{ env.TAG }}-<os>-<arch>.tar.gz` | the deprecated bundled KMS simulator; use [doronicum](https://github.com/arnika-project/doronicum) |
 
             `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. No FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every binary here is a static build.
             Checksums: `sha256sum -c --ignore-missing SHA256SUMS`. Getting started: [QUICKSTART.md](https://github.com/arnika-project/arnika/blob/main/QUICKSTART.md).
 
-            Built with **Go 1.26**; every dependency passed `go mod verify` and `govulncheck`.
+            Built with **Go 1.27**; every dependency passed `go mod verify` and `govulncheck`.
           files: |
             dist/*.tar.gz
             dist/SHA256SUMS
