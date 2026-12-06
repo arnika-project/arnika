@@ -6,7 +6,7 @@ abstract: "Arnika is a compact, lightweight extension for WireGuard VPN that rot
 authors:
   - name: "Arnika Project"
     website: "https://github.com/arnika-project"
-version: "v1.0.1"
+version: "v2.0.0"
 date-released: "2026-05-11"
 license: Apache-2.0
 repository-code: "https://github.com/arnika-project/arnika"
@@ -15,7 +15,7 @@ keywords:
   - quantum secure VPN
   - WireGuard
   - ETSI GS QKD 014
-  - post-quantum cryptography
-  - encryptor testing
+  - PQC
   - HPKE
   - ML-KEM
+  - Hybrid QKD+PQC
