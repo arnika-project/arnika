@@ -25,9 +25,9 @@ import (
 	"github.com/arnika-project/arnika/transport"
 )
 
-var (
-	Version string
-	APPName string
+var ( // set with -ldflags -X by the Makefile and ci/release.sh
+	Version = "dev"
+	APPName = "arnika"
 )
 
 // shouldSetPSKOnQKDFailure is false exactly when runPQCSetPSKLoop takes over the rotation instead.
@@ -190,6 +190,7 @@ func main() {
 	versionLong := flag.Bool("version", false, "print version and exit")
 	versionShort := flag.Bool("v", false, "alias for version")
 	help := flag.Bool("help", false, "print usage and exit")
+	flag.Parse()
 	switch {
 	case *versionLong || *versionShort:
 		fmt.Printf("%s version %s\n", APPName, Version)
