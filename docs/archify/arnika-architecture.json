@@ -10,7 +10,7 @@
       "url": "https://github.com/arnika-project/arnika.git",
       "provider": "github",
       "link_mode": "web",
-      "revision": "30a285c2057d3d83249ae2c28a8057797116529b"
+      "revision": "4fcbf8feab32232c639d77383e0d0387c2b222b3"
     }
   },
   "components": [
@@ -35,12 +35,12 @@
     { "id": "wg", "type": "external", "label": "WireGuard", "sublabel": "peer preshared key", "pos": [1040, 60], "size": [150, 64],
       "sources": [{ "path": "repositories/wgnetlink/netlink.go", "line": 29, "end_line": 59, "label": "wgctrl SetPSK" }] },
     { "id": "peer", "type": "external", "label": "Peer Arnika", "sublabel": "other role", "pos": [30, 240], "size": [130, 64],
-      "sources": [{ "path": "main.go", "line": 279, "end_line": 284, "label": "role switch" }] },
+      "sources": [{ "path": "main.go", "line": 280, "end_line": 285, "label": "role switch" }] },
     { "id": "transport", "type": "messagebus", "label": "Peer transport", "sublabel": "UDP, HMAC + AES-GCM", "pos": [290, 240], "size": [150, 64],
       "sources": [
         { "path": "transport/server.go", "line": 64, "end_line": 130, "label": "Serve (backup)" },
         { "path": "transport/server.go", "line": 236, "end_line": 292, "label": "SendKeyID (primary)" },
-        { "path": "auth/auth.go", "line": 61, "end_line": 104, "label": "Sign / Encrypt" }
+        { "path": "auth/auth.go", "line": 59, "end_line": 97, "label": "Sign / Encrypt" }
       ] },
     { "id": "pqc", "type": "backend", "label": "PQC agreement", "sublabel": "HPKE MLKEM1024-P384", "tag": "pqchpke", "pos": [530, 240], "size": [170, 64],
       "sources": [
@@ -52,7 +52,7 @@
     { "kind": "region", "label": "arnika process", "wraps": ["qkd", "build", "writer", "transport", "pqc"] }
   ],
   "connections": [
-    { "id": "kms-key", "from": "kms", "to": "qkd", "label": "HTTPS mTLS", "variant": "security" },
+    { "id": "kms-key", "from": "kms", "to": "qkd", "label": "mTLS 1.3 + ML-KEM", "variant": "security" },
     { "id": "qkd-key", "from": "qkd", "to": "build", "label": "QKD key", "variant": "emphasis" },
     { "id": "build-psk", "from": "build", "to": "writer", "label": "PSK", "variant": "emphasis" },
     { "id": "writer-wg", "from": "writer", "to": "wg", "label": "SetPSK", "variant": "emphasis" },
@@ -70,7 +70,8 @@
     { "dot": "rose", "title": "Security", "items": [
       "Peer datagrams are signed (HMAC-SHA256) and encrypted (AES-256-GCM) with keys derived from ARNIKA_PSK.",
       "PSK = HKDF-SHA3-256(QKD key || PQC key); MODE decides which inputs are required.",
-      "On failure the writer installs a random PSK, which takes the tunnel down until both sides agree again."
+      "On failure the writer installs a random PSK, which takes the tunnel down until both sides agree again.",
+      "arnika-fips: every cryptographic operation runs in the CMVP-validated Go Cryptographic Module v1.0.0, FIPS 140-3 mode."
     ] },
     { "dot": "violet", "title": "Build-tag ports", "items": [
       "QKD reader: qkd_kms (default) or qkd_none.",
