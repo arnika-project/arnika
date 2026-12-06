@@ -26,7 +26,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Assemble the site
         run: |
           mkdir -p _site/diagrams
@@ -37,11 +37,11 @@ jobs:
           test -s _site/index.html
       # GitHub only (Pages API, artifact runtime token, OIDC): skipped in a local `act` run, which only assembles the site
       - if: ${{ !env.ACT }}
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - if: ${{ !env.ACT }}
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deployment
         if: ${{ !env.ACT }}
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
