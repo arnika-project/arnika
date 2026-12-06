@@ -175,7 +175,7 @@ To run QKD-only, set `PQC_ENABLED=false` **and** a `MODE` that does not require 
 
 ## golang version
 
-Go **1.26 or newer** is required (see `go.mod`).
+Go **1.27 or newer** is required (see `go.mod`).
 
 > [!IMPORTANT]
 > Arnika uses the `runtime/secret` package for memory hardening, which is gated behind a Go
@@ -222,7 +222,6 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 | `arnika-<version>-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default |
 | `arnika-pqc-only-<version>-<os>-<arch>.tar.gz` | PQC only, without the QKD key reader (build tag `qkd_none`) |
 | `arnika-mikrotik-<version>-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (build tag `wireguard_mikrotik`, [docs/wireguard-mikrotik.md](docs/wireguard-mikrotik.md)) |
-| `kms-<version>-<os>-<arch>.tar.gz` | the deprecated bundled KMS simulator; use [doronicum](https://github.com/arnika-project/doronicum) |
 
 `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. There is no FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every release binary is a static build. [`ci/release.sh`](ci/release.sh) builds the same archives locally.
 
@@ -248,13 +247,13 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 
 # Install golang
 
-Arnika requires **Go 1.26+**. Distribution packages are usually older than that, so install the
+Arnika requires **Go 1.27+**. Distribution packages are usually older than that, so install the
 official toolchain from [go.dev/dl](https://go.dev/dl/):
 
 ## Ubuntu / Debian (amd64)
 
 ```bash
-GOVER=1.26.0            # or any newer 1.26+ release
+GOVER=1.27.4            # or any newer 1.27+ release
 curl -fsSLO https://go.dev/dl/go${GOVER}.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go${GOVER}.linux-amd64.tar.gz
 export PATH=/usr/local/go/bin:$PATH
@@ -262,7 +261,7 @@ export PATH=/usr/local/go/bin:$PATH
 
 ```shell
 $ go version
-go version go1.26.0 linux/amd64
+go version go1.27.4 linux/amd64
 ```
 
 > [!CAUTION]
@@ -273,7 +272,7 @@ go version go1.26.0 linux/amd64
 > $ go version
 > go version go1.18.1 linux/amd64
 > $ make build
-> /home/arnika/arnika/go.mod:3: invalid go version '1.26': must match format 1.23
+> /home/arnika/arnika/go.mod:3: invalid go version '1.27.4': must match format 1.23
 > ```
 
 ---
@@ -645,7 +644,7 @@ Special thanks to **Amon Koike** for:
 ## Status
 
 [![CI](https://github.com/arnika-project/arnika/actions/workflows/ci.yml/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/ci.yml)
-[![Release (Go 1.26)](https://github.com/arnika-project/arnika/actions/workflows/release-go126.yml/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/release-go126.yml)
+[![Release (Go 1.27)](https://github.com/arnika-project/arnika/actions/workflows/release-go127.yml/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/release-go127.yml)
 [![Dependency Graph](https://github.com/arnika-project/arnika/actions/workflows/dependabot/update-graph/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/dependabot/update-graph)
 [![Dependabot Updates](https://github.com/arnika-project/arnika/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/arnika-project/arnika/actions/workflows/dependabot/dependabot-updates)
 

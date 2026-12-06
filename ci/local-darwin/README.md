@@ -31,7 +31,7 @@ simulator (`tools/mock.go`); it will be removed in a future release.
 The peers use the SAE paths of ETSI GS QKD 014: peer a (SAE `CONSA`) has
 `KMS_URL=…/api/v1/keys/CONSB`, peer b (SAE `CONSB`) `…/api/v1/keys/CONSA`.
 
-You also need Go 1.26+ and `sudo`. Root is unavoidable: `wg-quick` creates the
+You also need Go 1.27+ and `sudo`. Root is unavoidable: `wg-quick` creates the
 interfaces, their control sockets belong to root, and Arnika has to be able to
 write to them — the same privilege it needs on Linux, where it is
 `CAP_NET_ADMIN`. The script obtains it up front, once, so it cannot fail

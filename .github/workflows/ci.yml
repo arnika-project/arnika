@@ -27,7 +27,7 @@ jobs:
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.11.3
+          version: v2.15.0 # built with Go 1.27; an older build refuses a go 1.27 module
           args: --timeout=5m
 
   test:

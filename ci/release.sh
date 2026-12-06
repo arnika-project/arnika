@@ -5,8 +5,9 @@
 #   arnika-<tag>-<os>-<arch>.tar.gz           QKD (ETSI GS QKD 014) and PQC, local WireGuard (default build)
 #   arnika-pqc-only-<tag>-<os>-<arch>.tar.gz  PQC only, no QKD key reader (build tag qkd_none)
 #   arnika-mikrotik-<tag>-linux-arm64.tar.gz  QKD and PQC, WireGuard on a MikroTik router (build tag wireguard_mikrotik)
-#   kms-<tag>-<os>-<arch>.tar.gz              the deprecated bundled KMS simulator (tools/mock.go)
 #   SHA256SUMS                                checksums of every archive (sha256sum -c SHA256SUMS)
+#
+# No KMS simulator archive: use doronicum (https://github.com/arnika-project/doronicum).
 #
 # <os>-<arch>: linux and darwin, amd64 and arm64. FreeBSD is left out: wgctrl's FreeBSD backend
 # needs cgo, and every binary here is a static cross-build (CGO_ENABLED=0).
@@ -23,12 +24,12 @@ VARIANTS=(
   "arnika||.|"
   "arnika-pqc-only|qkd_none|.|"
   "arnika-mikrotik|wireguard_mikrotik|.|linux/arm64"
-  "kms||./tools|"
 )
 
 cd "$(dirname "$0")/.."
 DIST=dist
 mkdir -p "$DIST"
+rm -f "$DIST"/*-"$TAG"-*.tar.gz # a rerun must not checksum archives of a variant that is gone
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cp LICENSE NOTICE "$work/"

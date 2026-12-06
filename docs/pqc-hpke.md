@@ -291,7 +291,7 @@ darwin targets — it depends on nothing platform-bound.
 make build
 ```
 
-Go **1.26 or newer** is required for `crypto/hpke`, and every `go` command needs
+Go **1.27 or newer** is required for `crypto/hpke`, and every `go` command needs
 `GOEXPERIMENT=runtimesecret`:
 
 ```bash

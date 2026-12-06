@@ -50,12 +50,15 @@ repository stays public, forever.
 Commit messages should follow [Conventional Commits](https://www.conventionalcommits.org/), for example
 `feat(keywriter): add MikroTik RouterOS REST key writer`.
 
-Arnika builds with Go 1.26+ and the `runtimesecret` experiment enabled, so run Go commands as:
+Arnika builds with Go 1.27+ and the `runtimesecret` experiment enabled, so run Go commands as:
 
 ```sh
 GOEXPERIMENT=runtimesecret go test ./...
 GOEXPERIMENT=runtimesecret go vet ./...
 ```
+
+Your editor's Go language server needs it too, or it reports `could not import runtime/secret`. In VS
+Code, add `"go.toolsEnvVars": {"GOEXPERIMENT": "runtimesecret"}` to the workspace settings.
 
 ## Before Every Commit
 
