@@ -1,7 +1,7 @@
 # DEPRECATED: the legacy KMS simulator (tools/mock.go), kept for backwards compatibility and
 # removed in a future release. Use ci/Dockerfile.simulator (doronicum). Select it with E2E_KMS=mock.
 
-FROM golang:1.26-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 WORKDIR /build
 
