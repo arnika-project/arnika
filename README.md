@@ -211,16 +211,34 @@ Go **1.26 or newer** is required (see `go.mod`).
 
 ---
 
+# Quick start
+
+**[QUICKSTART.md](QUICKSTART.md)**: two hosts with WireGuard to a rotating pre-shared key, first with PQC only (`MODE=PqcOnly`: no QKD, no KMS, usable right away), then with QKD and PQC (`QkdAndPqcRequired`, the default) against the [doronicum](https://github.com/arnika-project/doronicum) QKD KMS simulator, with `qkdpki` for the secrets and certificates.
+
+Each [release](https://github.com/arnika-project/arnika/releases) ships static binaries, checksums in `SHA256SUMS`:
+
+| Archive | Build |
+| --- | --- |
+| `arnika-<version>-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default |
+| `arnika-pqc-only-<version>-<os>-<arch>.tar.gz` | PQC only, without the QKD key reader (build tag `qkd_none`) |
+| `arnika-mikrotik-<version>-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (build tag `wireguard_mikrotik`, [docs/wireguard-mikrotik.md](docs/wireguard-mikrotik.md)) |
+| `kms-<version>-<os>-<arch>.tar.gz` | the deprecated bundled KMS simulator; use [doronicum](https://github.com/arnika-project/doronicum) |
+
+`<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. There is no FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every release binary is a static build. [`ci/release.sh`](ci/release.sh) builds the same archives locally.
+
+---
+
 # Documentation
 
 | Document | Contents |
 | --- | --- |
+| [`QUICKSTART.md`](QUICKSTART.md) | From two hosts to a rotating key: PQC only, then QKD and PQC |
 | [Project website](https://arnika-project.github.io/arnika/) | Overview and interactive architecture diagrams ([`docs/archify/`](docs/archify/)) |
 | [`KEYCONTROL.md`](KEYCONTROL.md) | Developer guide for the key reader / key writer layer |
 | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) | The PQC key agreement (HPKE) that replaces the external PQC provider |
 | [`docs/`](docs/) | One document per key reader / key writer backend |
 | [`CODEFLOW.md`](CODEFLOW.md) | The inter-peer key exchange protocol, step by step |
-| [`KMS.md`](KMS.md) | The bundled ETSI GS QKD 014 KMS simulator |
+| [`KMS.md`](KMS.md) | KMS simulators: doronicum, and the deprecated bundled one |
 | [`SECURITY.md`](SECURITY.md) | Security policy, threat scope, deployment checklist |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution guidelines |
 | [`INSTALL.md`](INSTALL.md) | Step-by-step deployment guide: Ubuntu, build from source, systemd, two peers |
@@ -351,7 +369,19 @@ time=2026-11-20T15:11:13.001+01:00 level=INFO msg="requesting the QKD key for th
 > [!NOTE]
 > The startup banner redacts `ARNIKA_PSK`, printing only its length.
 
-## compile QKD KMS simulator
+## QKD KMS simulator
+
+> [!IMPORTANT]
+> **[doronicum](https://github.com/arnika-project/doronicum) is the KMS simulator for Arnika from now on**: ETSI GS QKD 014 strict, with built-in (mutual) TLS, and `qkdpki` for the certificates. Start it with Docker or from a [release binary](https://github.com/arnika-project/doronicum/releases):
+>
+> ```bash
+> docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/arnika-project/doronicum:latest
+> LISTEN=127.0.0.1:8080 doronicum
+> ```
+>
+> The bundled simulator below (`tools/mock.go`) is **deprecated**, kept for backwards compatibility, and will be removed in a future release.
+
+### compile the deprecated bundled simulator
 
 ```bash
 git clone git@github.com:arnika-project/arnika.git
@@ -365,7 +395,7 @@ simulator does not use `runtime/secret`, so `GOEXPERIMENT` is not required to bu
 > [!Note]
 > **kms** aka `mock` was originally designed to test **Arnika** and not intended to be a certified ETSI014 Simulator.
 >
-> However, since v2.x the KMS Simulator is compliant to the ETSI014 standard and can be tested with [ci/test-kms.sh](ci/test-kms.sh).
+> Since v2.x it follows the ETSI014 request formats, but not every rule: [ci/test-kms.sh](ci/test-kms.sh) finds it re-delivering keys, not checking the SAE and answering 404 where ETSI014 asks for 400 (see [`KMS.md`](KMS.md#known-simulator-limitations)); doronicum passes every check.
 > It has been sucessfully tested with commercial security appliances from various vendors such as **Palo Alto** or **MikroTik**. For more details contact <quantum@xbc-digital.com>
 >
 >
@@ -388,7 +418,13 @@ simulator does not use `runtime/secret`, so `GOEXPERIMENT` is not required to bu
 
 ## Start QKD KMS Simulator
 
-To start the simulator using Go:
+With doronicum (preferred):
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 ghcr.io/arnika-project/doronicum:latest
+```
+
+To start the deprecated bundled simulator using Go instead:
 
 ```bash
 go run tools/mock.go
@@ -463,7 +499,7 @@ start without them.
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `KMS_URL` | Conditional | — | Required when QKD is active. KMS endpoint for this peer's SAE, e.g. `https://kms.example:8443/api/v1/keys/CONSA`. Ignored in `MODE=PqcOnly`; in `qkd_none` builds it must be unset unless that mode is used |
+| `KMS_URL` | Conditional | — | Required when QKD is active. KMS endpoint naming the **other** peer's SAE, as ETSI GS QKD 014 defines the paths, e.g. `https://kms.example:8443/api/v1/keys/CONSB` on the peer that is SAE `CONSA`. Ignored in `MODE=PqcOnly`; in `qkd_none` builds it must be unset unless that mode is used |
 | `KMS_HTTP_TIMEOUT` | ➖ | `10s` | HTTP timeout for one KMS request attempt. Must be positive. A request including all its retries is also capped at `INTERVAL` |
 | `KMS_BACKOFF_MAX_RETRIES` | ➖ | `5` | Retry attempts per failed KMS request. Must not be negative; `0` means a single attempt |
 | `KMS_BACKOFF_BASE_DELAY` | ➖ | `100ms` | First backoff delay; grows exponentially per retry |

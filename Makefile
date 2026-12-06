@@ -36,8 +36,10 @@ fmt:
 	find . -type f -name '*.go' -not -path './.git/*' -exec gofmt -w {} +
 
 E2E_FLAGS ?=
+# KMS simulator of the lab: doronicum, or mock for the deprecated tools/mock.go
+E2E_KMS ?= doronicum
 test-e2e:
-	$(GO) test -C ci/e2e -v -count=1 -timeout 15m $(E2E_FLAGS) ./...
+	E2E_KMS=$(E2E_KMS) $(GO) test -C ci/e2e -v -count=1 -timeout 15m $(E2E_FLAGS) ./...
 
 clean:
 	rm -rf $(BUILD_DIR)/*

@@ -28,6 +28,11 @@
 # Every run starts by clearing what an earlier one left behind, so a stranded
 # process cannot write a PSK underneath the run that follows it.
 #
+# The KMS simulator is doronicum: the latest release is downloaded for each run
+# (https://github.com/arnika-project/doronicum/releases, checksum verified), or
+# DORONICUM=<path> uses that binary. E2E_KMS=mock uses the deprecated
+# tools/mock.go instead, which will be removed in a future release.
+#
 # The KMS simulator runs with DEBUG=true so its requests and responses are
 # logged; Arnika takes LOG_LEVEL=debug for the same reason, since its debug
 # lines are filtered out at the default level. QKD is taken away twice per
@@ -269,7 +274,7 @@ rule()  { gap; printf '%s%s%s\n' "$C_BOLD" "════════════
 summary() {
     local sec num id desc rec verdict msg
     local total=0 np=0 nf=0 ns=0 ni=0 nif=0
-    local failed="" skipped=0
+    local failed=""
     banner "summary"
     for sec in $(seq 1 "$SEC_MAX"); do
         printf '\n  %s%s  %s%s\n' "$C_BOLD" "$sec" "${SEC_TITLE[$sec]}" "$C_RESET"
@@ -491,9 +496,37 @@ if [ "$CLEAN_ONLY" = "1" ]; then
     exit $((FAILURES + HARNESS_ERRORS))
 fi
 
-step "building arnika and the KMS simulator"
+step "building arnika and the KMS simulator (${E2E_KMS:-doronicum})"
 ( cd "$REPO" && GOEXPERIMENT=runtimesecret CGO_ENABLED=0 go build -o "$WORK/arnika" . )
-( cd "$REPO" && CGO_ENABLED=0 go build -o "$WORK/kms" ./tools )
+# fetch_doronicum installs the latest doronicum release for this Mac as $WORK/kms, checksum verified.
+fetch_doronicum() {
+    local base=https://github.com/arnika-project/doronicum/releases version arch file
+    case "$(uname -m)" in arm64) arch=arm64 ;; x86_64) arch=amd64 ;; *) return 1 ;; esac
+    version="$(curl -fsSL -o /dev/null -w '%{url_effective}' "$base/latest")" || return 1
+    version="${version##*/}"
+    file="doronicum-$version-darwin-$arch.tar.gz"
+    curl -fsSL -o "$WORK/$file" "$base/download/$version/$file" || return 1
+    curl -fsSL -o "$WORK/SHA256SUMS" "$base/download/$version/SHA256SUMS" || return 1
+    ( cd "$WORK" && grep " $file\$" SHA256SUMS | shasum -a 256 -c - ) || return 1
+    tar -xzf "$WORK/$file" -C "$WORK" "doronicum-darwin-$arch" || return 1
+    mv "$WORK/doronicum-darwin-$arch" "$WORK/kms"
+    echo "doronicum $version (darwin-$arch) from $base"
+}
+
+# Installed as $WORK/kms either way: PAT_KMS finds and stops the simulator by that path.
+case "${E2E_KMS:-doronicum}" in
+    doronicum)
+        if [ -n "${DORONICUM:-}" ]; then
+            [ -x "$DORONICUM" ] || { abort "DORONICUM=$DORONICUM is not an executable"; exit 1; }
+            cp "$DORONICUM" "$WORK/kms"
+        else
+            fetch_doronicum || { abort "could not download doronicum: set DORONICUM=<path> to a binary (or E2E_KMS=mock for the deprecated tools/mock.go)"; exit 1; }
+        fi ;;
+    mock)
+        echo "E2E_KMS=mock: tools/mock.go is deprecated and will be removed in a future release"
+        ( cd "$REPO" && CGO_ENABLED=0 go build -o "$WORK/kms" ./tools ) ;;
+    *) abort "E2E_KMS=${E2E_KMS}: use doronicum or mock"; exit 1 ;;
+esac
 pass build "built into $WORK"
 
 step "bringing up the two WireGuard interfaces"
@@ -960,7 +993,9 @@ start_pair() {
     fi
 
     # $1 sets the role: SERVER_ADDRESS makes the primary, LISTEN_ADDRESS the backup.
+    # $2 is the peer's SAE (ETSI GS QKD 014): a (CONSA) asks for CONSB, b (CONSB) for CONSA.
     start_peer() {
+        # shellcheck disable=SC2024 # the user's shell writes the log on purpose: it stays the user's file
         sudo env \
             "$1" ARNIKA_PSK="$PSK" INTERVAL=7s MODE="$mode" LOG_LEVEL=debug \
             KMS_URL="http://127.0.0.1:8080/api/v1/keys/$2" \
@@ -968,8 +1003,8 @@ start_pair() {
             ${extra} \
             "$WORK/arnika" >> "$5" 2>&1 &
     }
-    start_peer "SERVER_ADDRESS=127.0.0.1:$ID2" CONSA "$DEV1" "$PUB1" "$LOG_A"
-    start_peer "LISTEN_ADDRESS=127.0.0.1:$ID2" CONSB "$DEV2" "$PUB2" "$LOG_B"
+    start_peer "SERVER_ADDRESS=127.0.0.1:$ID2" CONSB "$DEV1" "$PUB1" "$LOG_A"
+    start_peer "LISTEN_ADDRESS=127.0.0.1:$ID2" CONSA "$DEV2" "$PUB2" "$LOG_B"
 }
 
 # run_mode starts a peer pair in one MODE and puts it through the checks.
@@ -1056,7 +1091,7 @@ run_mode() {
         writes="$(grep -c 'PSK configured on WireGuard interface' "$log" || true)"
         dbg="$(grep -c 'level=DEBUG' "$log" || true)"
         warn="$(grep -c 'level=WARN\|level=ERROR' "$log" || true)"
-        info "peer $name[$id]: $rounds PQC exchanges, $writes PSK writes, $dbg debug lines, $warn warnings/errors"
+        info "peer ${name}[$id]: $rounds PQC exchanges, $writes PSK writes, $dbg debug lines, $warn warnings/errors"
     done
 
     stop_peers

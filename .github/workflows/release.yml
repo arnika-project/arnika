@@ -25,7 +25,7 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
 
@@ -42,84 +42,28 @@ jobs:
           git tag "$TAG"
           git push origin "$TAG"
 
-      - name: Build arnika linux-amd64
-        run: |
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=arnika'" \
-            -o build/arnika-linux-amd64 .
-
-      - name: Build kms linux-amd64
-        run: |
-          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=kms'" \
-            -o build/kms-linux-amd64 ./tools
-
-      - name: Build arnika linux-arm64
-        run: |
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=arnika'" \
-            -o build/arnika-linux-arm64 .
-
-      - name: Build kms linux-arm64
-        run: |
-          GOOS=linux GOARCH=arm64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=kms'" \
-            -o build/kms-linux-arm64 ./tools
-
-      - name: Build arnika darwin-arm64
-        run: |
-          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=arnika'" \
-            -o build/arnika-darwin-arm64 .
-
-      - name: Build kms darwin-arm64
-        run: |
-          GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 \
-            go build -trimpath -ldflags "-w -s -X 'main.Version=$TAG' -X 'main.APPName=kms'" \
-            -o build/kms-darwin-arm64 ./tools
-
-      - name: Create tarballs
-        run: |
-          mkdir -p dist
-          cp LICENSE NOTICE dist/
-
-          cp build/arnika-linux-amd64 dist/
-          tar -C dist -czf arnika-v${VERSION}-linux-amd64.tar.gz arnika-linux-amd64 LICENSE NOTICE
-          rm dist/arnika-linux-amd64
-
-          cp build/kms-linux-amd64 dist/
-          tar -C dist -czf kms-v${VERSION}-linux-amd64.tar.gz kms-linux-amd64 LICENSE NOTICE
-          rm dist/kms-linux-amd64
-
-          cp build/arnika-linux-arm64 dist/
-          tar -C dist -czf arnika-v${VERSION}-linux-arm64.tar.gz arnika-linux-arm64 LICENSE NOTICE
-          rm dist/arnika-linux-arm64
-
-          cp build/kms-linux-arm64 dist/
-          tar -C dist -czf kms-v${VERSION}-linux-arm64.tar.gz kms-linux-arm64 LICENSE NOTICE
-          rm dist/kms-linux-arm64
-
-          cp build/arnika-darwin-arm64 dist/
-          tar -C dist -czf arnika-v${VERSION}-darwin-arm64.tar.gz arnika-darwin-arm64 LICENSE NOTICE
-          rm dist/arnika-darwin-arm64
-
-          cp build/kms-darwin-arm64 dist/
-          tar -C dist -czf kms-v${VERSION}-darwin-arm64.tar.gz kms-darwin-arm64 LICENSE NOTICE
-          rm dist/kms-darwin-arm64
-
-          ls -l
+      - name: Build the release archives
+        run: ci/release.sh "$TAG"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: ${{ env.TAG }}
+          body: |
+            ## Downloads
+
+            | Archive | For |
+            | --- | --- |
+            | `arnika-${{ env.TAG }}-<os>-<arch>.tar.gz` | QKD (ETSI GS QKD 014) and PQC, WireGuard on this host: the default build |
+            | `arnika-pqc-only-${{ env.TAG }}-<os>-<arch>.tar.gz` | PQC only, no QKD key reader: `MODE=PqcOnly` without a KMS |
+            | `arnika-mikrotik-${{ env.TAG }}-linux-arm64.tar.gz` | QKD and PQC, WireGuard on a MikroTik router (RouterOS container or Linux host) |
+            | `kms-${{ env.TAG }}-<os>-<arch>.tar.gz` | the deprecated bundled KMS simulator; use [doronicum](https://github.com/arnika-project/doronicum) |
+
+            `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. No FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every binary here is a static build.
+            Checksums: `sha256sum -c --ignore-missing SHA256SUMS`. Getting started: [QUICKSTART.md](https://github.com/arnika-project/arnika/blob/main/QUICKSTART.md).
           files: |
-            arnika-v${{ env.VERSION }}-linux-amd64.tar.gz
-            kms-v${{ env.VERSION }}-linux-amd64.tar.gz
-            arnika-v${{ env.VERSION }}-linux-arm64.tar.gz
-            kms-v${{ env.VERSION }}-linux-arm64.tar.gz
-            arnika-v${{ env.VERSION }}-darwin-arm64.tar.gz
-            kms-v${{ env.VERSION }}-darwin-arm64.tar.gz
+            dist/*.tar.gz
+            dist/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
