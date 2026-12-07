@@ -224,15 +224,15 @@ The exit status is the number of failed checks plus any harness errors, so
 
 > **The simulator's debug output contains key material.** `[RESP] body=` lines
 > carry the QKD keys it hands out, in full. They are pseudo-random keys from a
-> mock, not real QKD material, but do not paste that output anywhere without
+> simulator, not real QKD material, but do not paste that output anywhere without
 > reading it first. Arnika's own output is clean: it logs key *IDs*, and the
 > startup banner reports only the length of `ARNIKA_PSK`.
 >
 > **This script prints the last 9 base64 characters of a preshared key**, as
 > `…fjz6mmI4=`, so two keys can be told apart at a glance and matched against a
 > line in a log. That is deliberately real key material — roughly 50 bits of a
-> 256-bit key. It is safe here because every key in a run comes from the mock
-> KMS or from `openssl rand` on this machine, and dies with the run. It is also
+> 256-bit key. It is safe here because every key in a run comes from the KMS
+> simulator or from `openssl rand` on this machine, and dies with the run. It is also
 > a reason not to point this script at anything real, and a reason to read its
 > output before pasting it anywhere.
 

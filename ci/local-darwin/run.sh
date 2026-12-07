@@ -382,7 +382,7 @@ psk_of() { sudo wg show "$1" preshared-keys | awk '{print $2; exit}'; }
 wrote_psk() { grep -q 'PSK configured on WireGuard interface' "$1" 2> /dev/null; }
 # keytail identifies a key by its last 9 base64 characters. Enough to tell two
 # keys apart at a glance, and to match against a line in a log. These are local
-# test keys from a mock KMS - see the note in README.md.
+# test keys from the KMS simulator - see the note in README.md.
 keytail() {
     case "$1" in
         "") printf '(unset)' ;;
