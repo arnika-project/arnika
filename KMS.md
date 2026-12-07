@@ -1,7 +1,7 @@
-# QKD KMS Simulator
+# QKD KMS simulators
 
 > [!IMPORTANT]
-> **[doronicum](https://github.com/arnika-project/doronicum) is the KMS simulator for Arnika from now on**: a dedicated, ETSI GS QKD 014 strict simulator with built-in (mutual) TLS, SKIP and ETSI GS QKD 020, and `qkdpki` for the certificates. The CI labs use its image `ghcr.io/arnika-project/doronicum` ([ci/Dockerfile.simulator](ci/Dockerfile.simulator)).
+> **[doronicum](https://github.com/arnika-project/doronicum) is the KMS simulator for Arnika**: a dedicated, ETSI GS QKD 014 strict simulator with built-in (mutual) TLS, SKIP and ETSI GS QKD 020, and `qkdpki` for the certificates. The CI labs use its image `ghcr.io/arnika-project/doronicum` ([ci/Dockerfile.simulator](ci/Dockerfile.simulator)).
 >
 > ```bash
 > docker run --rm -p 8080:8080 ghcr.io/arnika-project/doronicum:latest   # or a release binary: LISTEN=:8080 doronicum
@@ -11,7 +11,7 @@
 >
 > Configure Arnika as ETSI GS QKD 014 defines the paths: `KMS_URL` names the **other** SAE. In the labs node-a (SAE `CONSA`) uses `…/api/v1/keys/CONSB` and node-b (SAE `CONSB`) uses `…/api/v1/keys/CONSA`. doronicum enforces this; the deprecated simulator accepts any SAE path.
 
-The KMS simulator (`tools/mock.go`) provides a lightweight key management endpoint with the ETSI GS QKD 014 v1.1.1 API (not every rule of it: see [Known Simulator Limitations](#known-simulator-limitations)) for testing [Arnika](README.md). It is **not** a production KMS — it generates pseudo-random keys for development, integration testing, and interoperability validation.
+The deprecated bundled simulator (`tools/mock.go`) provides a lightweight key management endpoint with the ETSI GS QKD 014 v1.1.1 API (not every rule of it: see [Known Simulator Limitations](#known-simulator-limitations)) for testing [Arnika](README.md). It is **not** a production KMS — it generates pseudo-random keys for development, integration testing, and interoperability validation.
 
 ---
 

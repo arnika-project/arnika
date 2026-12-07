@@ -100,6 +100,7 @@ func main() {
 	http.HandleFunc("/api/v1/keys/CONSB/dec_keys", freezable("CONSB", handleDecKeys))
 	http.HandleFunc("/api/v1/keys/CONSB/status", freezable("CONSB", handleStatus))
 	log.Printf("======== QKD KMS Simulator ========")
+	log.Printf("[WARN] deprecated: tools/mock.go will be removed in a future release; use doronicum, the default KMS simulator (https://github.com/arnika-project/doronicum)")
 	log.Printf("[CONF] listen address=%s (set LISTEN=host:port to override)", listenAddr)
 	log.Printf("[CONF] supported key size=%d", defaultKeySize)
 	log.Printf("[CONF] supported key number=%d", defaultKeyNumber)
