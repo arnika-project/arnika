@@ -7,6 +7,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -23,6 +24,8 @@ type Config struct {
 	CACertificate          string        // CA_CERTIFICATE, Path to the CA certificate file
 	ArnikaPeerTimeout      time.Duration // ARNIKA_PEER_TIMEOUT, wait before the first key ID resend, doubled per resend
 	KMSURL                 string        // KMS_URL, URL of the KMS server
+	KMSProtocol            string        // KMS_PROTOCOL, "etsi014" or "skip"
+	SKIPRemoteSystemID     string        // SKIP_REMOTE_SYSTEM_ID, the peer's KP identifier
 	KMSHTTPTimeout         time.Duration // KMS_HTTP_TIMEOUT, HTTP connection timeout
 	KMSBackoffMaxRetries   int           // KMS_BACKOFF_MAX_RETRIES, Maximum number of retries for KMS requests
 	KMSBackoffBaseDelay    time.Duration // KMS_BACKOFF_BASE_DELAY, Base delay for KMS request retries, will get exponentially increased
@@ -62,6 +65,11 @@ func (c *Config) ValidateKeySources(qkdCompiled bool) error {
 	if qkdCompiled && c.KMSURL == "" {
 		return fmt.Errorf("[ERROR] KMS_URL is not set")
 	}
+
+	if qkdCompiled && c.UsesSKIP() && c.SKIPRemoteSystemID == "" {
+		return fmt.Errorf("[ERROR] SKIP_REMOTE_SYSTEM_ID is not set but KMS_PROTOCOL=skip")
+	}
+
 	if !qkdCompiled {
 		if c.KMSURL != "" {
 			return fmt.Errorf("[ERROR] KMS_URL is set but this binary was built without a QKD key reader (build tag qkd_none)")
@@ -112,7 +120,11 @@ func (c *Config) PrintStartupConfig() {
 	if c.IsPQCOnly() {
 		fmt.Println("QKD key reader:           DISABLED BY MODE (PqcOnly; KMS_URL ignored)")
 	} else if c.KMSURL != "" {
+		fmt.Printf("KMS Protocol:             %s\n", c.KMSProtocol)
 		fmt.Printf("KMS URL:                  %s\n", c.KMSURL)
+		if c.UsesSKIP() {
+			fmt.Printf("SKIP Remote System ID:    %s\n", c.SKIPRemoteSystemID)
+		}
 		fmt.Printf("KMS HTTP Timeout:         %s\n", c.KMSHTTPTimeout)
 		fmt.Printf("KMS Backoff Max Retries:  %d\n", c.KMSBackoffMaxRetries)
 		fmt.Printf("KMS Backoff Base Delay:   %s\n", c.KMSBackoffBaseDelay)
@@ -196,6 +208,11 @@ func Parse() (*Config, error) {
 		return nil, fmt.Errorf("[ERROR] set all of CERTIFICATE, PRIVATE_KEY and CA_CERTIFICATE for KMS client-certificate authentication, or none of them")
 	}
 	config.KMSURL = getEnvOrDefault("KMS_URL", "")
+	config.KMSProtocol = strings.ToLower(getEnvOrDefault("KMS_PROTOCOL", "etsi014"))
+	if config.KMSProtocol != "etsi014" && config.KMSProtocol != "skip" {
+		return nil, fmt.Errorf("[ERROR] invalid KMS_PROTOCOL: %s (must be 'etsi014' or 'skip')", config.KMSProtocol)
+	}
+	config.SKIPRemoteSystemID = getEnvOrDefault("SKIP_REMOTE_SYSTEM_ID", "")
 	kmsHTTPTimeout, err := time.ParseDuration(getEnvOrDefault("KMS_HTTP_TIMEOUT", "10s"))
 	if err != nil {
 		return nil, fmt.Errorf("[ERROR] failed to parse KMS_HTTP_TIMEOUT: %w", err)
@@ -266,6 +283,9 @@ func Parse() (*Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("[ERROR] failed to parse KMS_BACKOFF_BASE_DELAY: %w", err)
 	}
+	if kmsBackoffBaseDelay <= 0 {
+		return nil, fmt.Errorf("[ERROR] KMS_BACKOFF_BASE_DELAY must be positive, got %s", kmsBackoffBaseDelay)
+	}
 	config.KMSBackoffBaseDelay = kmsBackoffBaseDelay
 	config.KMSRetryInterval, err = time.ParseDuration(getEnvOrDefault("KMS_RETRY_INTERVAL", (config.Interval / 2).String()))
 	if err != nil {
@@ -333,4 +353,8 @@ func getEnv(key string) (string, error) {
 		return "", fmt.Errorf("[ERROR] failed to get environment variable: %s", key)
 	}
 	return v, nil
+}
+
+func (c *Config) UsesSKIP() bool {
+	return c.KMSProtocol == "skip"
 }
