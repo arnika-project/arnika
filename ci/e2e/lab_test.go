@@ -37,6 +37,7 @@ const (
 )
 
 var zeroPSK = base64.StdEncoding.EncodeToString(make([]byte, 32))
+var e2eProtocol = "etsi014"
 
 type mode struct {
 	name        string
@@ -121,6 +122,19 @@ func TestMain(m *testing.M) {
 	if kms == "" {
 		kms = "doronicum"
 	}
+	protocol := os.Getenv("E2E_PROTOCOL")
+	if protocol == "" {
+		protocol = "etsi014"
+	}
+	if protocol != "etsi014" && protocol != "skip" {
+		fmt.Fprintf(os.Stderr, "E2E_PROTOCOL=%q: use etsi014 or skip\n", protocol)
+		os.Exit(1)
+	}
+	if kms == "mock" && protocol == "skip" {
+		fmt.Fprintln(os.Stderr, "E2E_KMS=mock does not support SKIP")
+		os.Exit(1)
+	}
+	e2eProtocol = protocol
 	dockerfile, ok := simulatorDockerfile[kms]
 	if !ok {
 		fmt.Fprintf(os.Stderr, "E2E_KMS=%q: use doronicum or mock\n", kms)
@@ -157,14 +171,15 @@ func TestMain(m *testing.M) {
 }
 
 type node struct {
-	name string
-	ctr  testcontainers.Container
-	priv string
-	pub  string
-	wgIP string
-	sae  string
-	id   string
-	peer *node
+	name   string
+	ctr    testcontainers.Container
+	priv   string
+	pub    string
+	wgIP   string
+	sae    string
+	id     string
+	skipID string
+	peer   *node
 }
 
 type lab struct {
@@ -172,6 +187,7 @@ type lab struct {
 	root         *testing.T
 	net          *testcontainers.DockerNetwork
 	kms          testcontainers.Container
+	protocol     string
 	a, b         *node
 	transportPSK string
 	prefix       string
@@ -239,13 +255,13 @@ func startLab(t *testing.T, m mode) *lab {
 	}
 	testcontainers.CleanupNetwork(t, net)
 
-	l := &lab{mode: m, root: t, net: net, prefix: m.prefix()}
+	l := &lab{mode: m, root: t, net: net, prefix: m.prefix(), protocol: e2eProtocol}
 	t.Cleanup(l.flush)
 	l.rule("lab")
 	l.startKMS(t, "")
 
-	l.a = &node{name: "node-a", wgIP: "172.16.0.1", sae: "CONSA", id: "9998"}
-	l.b = &node{name: "node-b", wgIP: "172.16.0.2", sae: "CONSB", id: "9999"}
+	l.a = &node{name: "node-a", wgIP: "172.16.0.1", sae: "CONSA", id: "9998", skipID: "Alice"}
+	l.b = &node{name: "node-b", wgIP: "172.16.0.2", sae: "CONSB", id: "9999", skipID: "Bob"}
 	l.a.peer, l.b.peer = l.b, l.a
 
 	for _, n := range l.nodes() {
@@ -304,6 +320,9 @@ func startLab(t *testing.T, m mode) *lab {
 func (l *lab) startKMS(t *testing.T, freeze string) {
 	t.Helper()
 	summary := freeze
+	if strings.EqualFold(summary, "skip") {
+		summary = "SKIP"
+	}
 	if summary == "" {
 		summary = "none"
 	}
@@ -351,7 +370,13 @@ func (l *lab) startPeers(t *testing.T, extra string) {
 func (l *lab) startPeer(t *testing.T, n *node, transportPSK, extra string) {
 	t.Helper()
 	// ETSI GS QKD 014: the path names the other SAE (slave_SAE_ID for enc_keys, master_SAE_ID for dec_keys).
-	kmsEnv := fmt.Sprintf("KMS_URL=http://qkd-simulator:8080/api/v1/keys/%s", n.peer.sae)
+	var kmsEnv string
+	switch l.protocol {
+	case "skip":
+		kmsEnv = fmt.Sprintf("KMS_URL=http://qkd-simulator:8080 KMS_PROTOCOL=skip SKIP_REMOTE_SYSTEM_ID=%s", n.peer.skipID)
+	default:
+		kmsEnv = fmt.Sprintf("KMS_URL=http://qkd-simulator:8080/api/v1/keys/%s", n.peer.sae)
+	}
 	if l.mode.qkdNone {
 		kmsEnv = ""
 	}
@@ -598,7 +623,11 @@ func (l *lab) sourceCheck(t *testing.T, source, how string) {
 		}
 		l.step("KMS stopped")
 	case source == "qkd":
-		l.replaceKMS(t, "CONSA,CONSB")
+		if l.protocol == "skip" {
+			l.replaceKMS(t, "skip")
+		} else {
+			l.replaceKMS(t, "CONSA,CONSB")
+		}
 		extra = frozenKMSEnv
 	default:
 		extra = noPQCEnv
@@ -640,7 +669,11 @@ func (l *lab) sourceCheck(t *testing.T, source, how string) {
 	}
 
 	if how == "down" {
-		if code, out := l.a.run(t, "curl -s -m 2 -o /dev/null -w '%%{http_code}' http://qkd-simulator:8080/api/v1/keys/%s/status", l.a.peer.sae); code == 0 {
+		url := fmt.Sprintf("http://qkd-simulator:8080/api/v1/keys/%s/status", l.a.peer.sae)
+		if l.protocol == "skip" {
+			url = "http://qkd-simulator:8080/capabilities"
+		}
+		if code, out := l.a.run(t, "curl -s -m 2 -o /dev/null -w '%%{http_code}' %s", url); code == 0 {
 			t.Errorf("something answered at qkd-simulator with the KMS stopped (HTTP %s)", strings.TrimSpace(out))
 		} else {
 			l.ok("nothing answered at qkd-simulator for the whole window")
@@ -921,6 +954,7 @@ func (l *lab) noKMSRequestsCheck(t *testing.T) {
 
 var expectedTrouble = map[string]string{
 	"KMS request failed, retrying":                           "the KMS was frozen, then stopped",
+	"SKIP request failed, retrying":                          "the KMS was frozen, then stopped",
 	"failed to retrieve a QKD key":                           "the PRIMARY's fetch, with the KMS gone",
 	"the KMS answered too late in the interval, skipping it": "the PRIMARY's retry, with the KMS back late in the interval",
 	"failed to retrieve the QKD key for the peer's key_id":   "the BACKUP's fetch, with the KMS gone",

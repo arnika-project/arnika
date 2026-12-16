@@ -45,7 +45,7 @@ logic.
 flowchart LR
     subgraph Readers["KEY READERS (compile-time / build tags)"]
         direction TB
-        KMS["kms.Repository<br/>(QKD / managed)<br/>tag: default / qkd_kms"]
+        KMS["kms.Repository / skip.Repository<br/>(QKD / managed)<br/>tag: default / qkd_kms"]
         PQC["pqchpke.Repository<br/>(PQC, keyed by round)<br/>tag: none, sole backend"]
         RNEW["your reader<br/>tag: qkd_yourbackend<br/>or pqc_yourbackend"]
     end
@@ -110,6 +110,7 @@ signal.
 | Module | Kind | Adapter | Build tag | Platform | Document |
 | --- | --- | --- | --- | --- | --- |
 | `kms` | Reader (managed) | [`repositories/kms/kms.go`](repositories/kms/kms.go) | *(default)* / `qkd_kms` | any | *pending* — see [`KMS.md`](KMS.md) |
+| `skip` | Reader (managed) | [`repositories/skip/skip.go`](repositories/skip/skip.go) | *(default)* / `qkd_kms` | any | [`docs/skip.md`](docs/skip.md) |
 | `pqc-hpke` | Reader (keyed by round) | [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) | *(none, sole PQC backend)* | any | [`docs/pqc-hpke.md`](docs/pqc-hpke.md) |
 | `wireguard-netlink` | Writer | [`repositories/wgnetlink/netlink.go`](repositories/wgnetlink/netlink.go) | *(default)* / `wireguard_netlink` | linux *(compiles elsewhere, no device)* | [`docs/wireguard-netlink.md`](docs/wireguard-netlink.md) |
 | `wireguard-netlink-netns` | Writer | [`repositories/wgnetlink/netns.go`](repositories/wgnetlink/netns.go) | `wireguard_netlink_netns` | linux | [`docs/wireguard-netlink-netns.md`](docs/wireguard-netlink-netns.md) |
@@ -121,7 +122,7 @@ signal.
 
 | Concern | Port (service) | Adapter interface | Adapters (repositories) |
 | --- | --- | --- | --- |
-| Read keys | [`services/keyreader.go`](services/keyreader.go) `KeyReaderService` | `KeyReader`, plus the optional `KeyResolver` | [`repositories/kms/kms.go`](repositories/kms/kms.go), [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) |
+| Read keys | [`services/keyreader.go`](services/keyreader.go) `KeyReaderService` | `KeyReader`, plus the optional `KeyResolver` | [`repositories/kms/kms.go`](repositories/kms/kms.go), [`repositories/skip/skip.go`](repositories/skip/skip.go), [`repositories/pqchpke/pqchpke.go`](repositories/pqchpke/pqchpke.go) |
 | Write keys | [`services/keywriter.go`](services/keywriter.go) `KeyWriterService` | `keyWriterRepository` (`SetPSK`) | [`repositories/wgnetlink/netlink.go`](repositories/wgnetlink/netlink.go), [`repositories/wgnetlink/netns.go`](repositories/wgnetlink/netns.go), [`repositories/wgmikrotik/mikrotik.go`](repositories/wgmikrotik/mikrotik.go) |
 
 ---
@@ -145,8 +146,8 @@ listing, and separates them from the protocol code that also lives there.
 
 One package per adapter, and not one shared `repositories` package, because the
 build tags then control **linkage** and not merely which wiring compiles: a
-`qkd_none` build imports no `repositories/kms`, so `net/http` and `crypto/tls`
-never enter its dependency graph.
+`qkd_none` build imports neither `repositories/kms` nor `repositories/skip`, so
+`net/http` and `crypto/tls` never enter its dependency graph.
 
 Three rules follow from that table and are worth stating explicitly:
 
@@ -235,6 +236,11 @@ file per build, and that file defines exactly one factory:
 | | | [`wire_qkd_none.go`](wire_qkd_none.go) | `qkd_none` |
 | PQC (keyed by round) | `getPQCService` | [`wire_pqc_hpke.go`](wire_pqc_hpke.go) | *(none, sole backend)* |
 
+The QKD family contains two managed readers in `wire_qkd_kms.go`: the ETSI
+GS QKD 014 KMS reader (`repositories/kms`) and the SKIP reader
+(`repositories/skip`). `KMS_PROTOCOL` selects between them at runtime:
+`etsi014` (default) or `skip`. A `qkd_none` build imports neither reader.
+
 `wire_pqc_hpke.go` carries **no tag**, because a family with one member has nothing to
 select. The preparation for a second PQC backend is the file *name*: adding, say,
 `wire_pqc_tls.go` with `//go:build pqc_tls` means adding `//go:build pqc_hpke ||
@@ -251,9 +257,9 @@ Measured on `linux/amd64` with `-w -s`:
 | `wireguard_mikrotik` | 7 340 192 | (reference) |
 | `qkd_none wireguard_mikrotik` | 7 024 800 | -315 KB |
 
-What the tag removes is `net/http` plus `crypto/tls`, which only the `kms`
-reader needs. The mikrotik writer keeps them alive on its own, so dropping the
-KMS reader saves little there. A PQC reader costs almost nothing next to that:
+What the tag removes is `net/http` plus `crypto/tls`, which only the QKD
+readers need. The mikrotik writer keeps them alive on its own, so dropping the
+QKD readers saves little there. A PQC reader costs almost nothing next to that:
 `crypto/tls` already pulls in ML-KEM, SHA-3 and the elliptic-curve stack.
 
 Two changes have moved this number, in opposite directions, and both are worth
@@ -275,7 +281,7 @@ any byte count.
 
 The `qkdCompiled` constant is what lets the linker drop the code: `main.go`
 guards the whole key_id flow with `shouldRunQKD(cfg)` (`qkdCompiled && !cfg.IsPQCOnly()`);
-`qkdCompiled` is a compile-time constant, so in a `qkd_none` binary neither the flow nor the KMS client is emitted. Without
+`qkdCompiled` is a compile-time constant, so in a `qkd_none` binary neither the flow nor the KMS/SKIP client is emitted. Without
 a QKD reader there is no `key_id` message, and the PRIMARY only initiates the
 PQC rounds: the PSK is set once per PQC round, in the middle of the part of the round
 in which the scheduler never publishes (`nextPQCSetPSKAt`). Both peers derive
@@ -480,7 +486,7 @@ make build BUILD_TAGS=wireguard_mikrotik          # generic form, works for any 
 make build BUILD_TAGS="wireguard_mikrotik qkd_none"   # one tag per family
 make build-netlink                                # netlink (convenience target)
 make build-mikrotik                               # mikrotik (convenience target)
-make build-pqc-only                               # qkd_none: no KMS client, 40 % smaller
+make build-pqc-only                               # qkd_none: no QKD key reader, 40 % smaller
 ```
 
 Equivalently, with `go build` directly:
@@ -523,7 +529,7 @@ that is not named keeps its default:
 | Key writer | `wireguard_netlink` | ✅ | Local kernel WireGuard interface via `wgctrl` |
 | | `wireguard_netlink_netns` | | Same, inside a network namespace (`linux` only) |
 | | `wireguard_mikrotik` | | MikroTik RouterOS REST API |
-| QKD reader | `qkd_kms` | ✅ | KMS client, ETSI GS QKD 014 |
+| QKD reader | `qkd_kms` | ✅ | KMS client: ETSI GS QKD 014 or SKIP (`KMS_PROTOCOL`) |
 | | `qkd_none` | | No QKD reader: 40 % smaller; requires `MODE=AtLeastPqcRequired` or `PqcOnly`; `PqcOnly` ignores `KMS_URL` |
 
 The PQC reader has one backend and therefore no tag; `PQC_ENABLED` switches it
