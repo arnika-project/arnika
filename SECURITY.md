@@ -4,7 +4,7 @@
 
 **Arnika** is a security-critical component designed to supply quantum-resistant Pre-Shared Keys
 (PSK) to WireGuard VPN by integrating keys from a Quantum Key Distribution (QKD) Key Management
-System (KMS) via ETSI GS QKD 014 and/or Post-Quantum Cryptography (PQC). It is
+System (KMS) via ETSI GS QKD 014 or SKIP, and/or Post-Quantum Cryptography (PQC). It is
 developed in the scope of the EU **EUROQCI / QCI-CAT** research program.
 
 Arnika installs the derived PSK through a **key writer** adapter. Three are shipped
@@ -57,7 +57,7 @@ Report security vulnerabilities via one of the following channels:
 Please include the following in your report:
 
 - A clear description of the vulnerability and its potential impact
-- Affected component(s): Arnika core, KMS connector (ETSI014), PQC/QKD key derivation (KDF),
+- Affected component(s): Arnika core, KMS connector (ETSI014 or SKIP), PQC/QKD key derivation (KDF),
   WireGuard PSK injection (netlink or MikroTik key writer), UDP inter-peer channel, or KMS
   mock/tooling
 - Steps to reproduce or a proof-of-concept (PoC) if available
@@ -122,7 +122,7 @@ The following apply to **remote key writers** such as the MikroTik RouterOS adap
 ### KMS Communication
 
 - Authentication bypass, MITM susceptibility, or missing TLS enforcement on the `KMS_URL`
-  endpoint (ETSI GS QKD 014 API)
+  endpoint (ETSI GS QKD 014 API or SKIP) 
 
 ### Inter-Peer Key ID Exchange (UDP Channel)
 
@@ -264,27 +264,29 @@ neither is a startup error.
 
 ### KMS Client Certificates (`CERTIFICATE`, `PRIVATE_KEY`, `CA_CERTIFICATE`)
 
-These three variables configure **client-certificate authentication towards the KMS only**
-(`repositories/kms/kms.go`, wired in `wire_qkd_kms.go`). They are used for the ETSI GS QKD 014 HTTPS
+These three variables configure **client-certificate authentication towards the KMS / Key provider (KP) only**
+(`repositories/kms/kms.go` and `repositories/skip/skip.go`, wired in `wire_qkd_kms.go`). They are used for the ETSI GS QKD 014 or SKIP HTTPS
 connection and for nothing else — in particular they do not protect the inter-peer channel.
 
-They are **all-or-nothing**: with none of them set, the KMS connection uses server-only validation
+They are **all-or-nothing**: with none of them set, the KMS / KP connection uses server-only validation
 against the system root store (TLS 1.2 minimum); setting only some of them is a startup error, so a
 half-configured mutual TLS can no longer fall back silently. A `CA_CERTIFICATE` that holds no PEM
-certificate also aborts startup. Where the KMS requires mutual TLS, configure all three, keep the
+certificate also aborts startup. Where the KMS / KP requires mutual TLS, configure all three, keep the
 private key `0600` and owned by the Arnika user, and note that `CA_CERTIFICATE` then _replaces_
 the system roots for that connection.
 
 The connection prefers TLS 1.3 with an ML-KEM hybrid key exchange (`X25519MLKEM768`,
 `SecP256r1MLKEM768`, `SecP384r1MLKEM1024`), which protects the delivered QKD keys against "harvest
-now, decrypt later". It falls back to TLS 1.2 (no post-quantum key exchange) and accepts a KMS that
-offers only classical groups, without a warning, so check the negotiated group on the KMS side (see
-[README.md](README.md#tls-to-the-kms-tls-13-with-post-quantum-key-exchange)).
+now, decrypt later". It falls back to TLS 1.2 (no post-quantum key exchange) and accepts a KMS / KP that
+offers only classical groups, without a warning, so check the negotiated group on the KMS / KP side (see
+[README.md](README.md#tls-to-the-kms--kp-tls-13-with-post-quantum-key-exchange)).
 
 ### KMS Endpoint Security
 
-The KMS (ETSI GS QKD 014) endpoint must be accessed over HTTPS with valid certificates in
-production. Using `http://` for `KMS_URL` in production is a security misconfiguration.
+The KMS / KP (ETSI GS QKD 014 or SKIP) endpoint must be accessed over HTTPS
+with valid certificates in production. Under SKIP, `KMS_URL` is the KP base URL
+without `/key`. Using `http://` for `KMS_URL` in production is a security
+misconfiguration.
 
 ### Hybrid Key Derivation
 
@@ -334,7 +336,7 @@ What replaces it, and what to watch:
 
 All of Arnika's cryptography comes from the Go standard library: AES-GCM and HMAC-SHA256 on the
 inter-peer channel, HPKE with ML-KEM-1024 + P-384 for the PQC key, HKDF-SHA3-256 for the hybrid key,
-TLS to the KMS and to a MikroTik router, and the random number generator.
+TLS to the KMS / KP and to a MikroTik router, and the random number generator.
 
 The `arnika-fips` release (`make build-fips`, or any build with `GOFIPS140=v1.0.0`) is built
 against the **CMVP-validated Go Cryptographic Module v1.0.0** and runs it in **FIPS 140-3 approved
@@ -355,7 +357,7 @@ CI runs every test with `GOFIPS140=v1.0.0 GODEBUG=fips140=only`, so a code path 
 algorithm outside the module's approved mode fails the build. Operators who want that guarantee at
 run time set `GODEBUG=fips140=only` on `arnika-fips`.
 
-In FIPS mode, TLS to the KMS keeps the ML-KEM hybrid groups (`X25519MLKEM768`, `SecP256r1MLKEM768`,
+In FIPS mode, TLS to the KMS / KP keeps the ML-KEM hybrid groups (`X25519MLKEM768`, `SecP256r1MLKEM768`,
 `SecP384r1MLKEM1024`) and P-256/P-384, and refuses plain `X25519`. TLS 1.2 still works, with
 approved ECDHE groups and AES-GCM.
 
@@ -378,6 +380,50 @@ What this claim covers, and what it does not:
   (`cipher.NewGCMWithRandomNonce`), the only GCM mode strict FIPS mode accepts. Its wire format
   (12-byte nonce ‖ ciphertext ‖ tag) is the one older Arnika releases use, so mixed versions still
   interoperate.
+
+
+### SKIP Key Provider (`KMS_PROTOCOL=skip`)
+
+SKIP is an alternative managed key source with its own trust path. Each peer
+talks to its co-located Key Provider (KP) over HTTPS configured by `KMS_URL`.
+The primary obtains a key and sends its `keyId` to the peer; the backup uses its
+own KP to retrieve the same key by `keyId`.
+
+- **Both peers MUST use the same `KMS_PROTOCOL`** (`skip` on both sides, or
+  `etsi014` on both sides). A mixed pair fails every rotation interval.
+- **`SKIP_REMOTE_SYSTEM_ID` is the peer's KP identifier**, not a local
+  identifier. It is sent as `remoteSystemID` to the KP for both `/key` and
+  `/key/{keyId}` requests.
+- **`keyId` values are untrusted peer input.** A key ID from the peer must be
+  exactly 128 bits, i.e. exactly 32 hexadecimal characters, and is escaped
+  before being placed in a URL path. Key IDs returned by the KP are validated
+  the same way.
+- **Keys MUST be exactly 256 bits (32 bytes).** The hexadecimal key field is
+  decoded under `runtime/secret`; a key of any other length is rejected before
+  it can reach the KDF or WireGuard. This check matters in hybrid mode because
+  HKDF would otherwise stretch a short key into a well-formed 32-byte PSK and
+  hide the weakness.
+- **No key caching.** A fresh key is requested on each rotation interval. The
+  KP is responsible for zeroizing its local copy after delivery.
+- **Only the key endpoints are used.** Arnika does not query `/capabilities`
+  and does not verify `localSystemID` or `remoteSystemID` against the KP;
+  `/entropy` and the `size=` parameter are not used. Arnika always expects
+  256-bit keys.
+- **Certificate-based TLS only.** Go's `crypto/tls` does not implement the
+  `TLS_DHE_PSK_*` authentication suites recommended by the SKIP draft, so the
+  KP-to-Arnika link uses certificate mode only and is classically protected.
+  TLS 1.3 with a hybrid ML-KEM group is used when the KP offers one; TLS 1.2
+  falls back to classical key exchange. `CERTIFICATE`, `PRIVATE_KEY` and
+  `CA_CERTIFICATE` are all-or-nothing and apply to the SKIP connection as
+  described in [KMS Client Certificates](#kms-client-certificates-certificate-private_key-ca_certificate).
+- **`KMS_URL` is the KP base URL under SKIP**, without `/key`, and MUST use
+  `https://` in production. Using `http://` exposes key material and the
+  authentication of the KP link.
+
+The draft's own mitigations for the certificate-only link apply: co-locate the
+KP and Arnika on the same secure host or network segment, or use network
+segmentation / a dedicated VPN for the KP-to-Arnika link.
+
 
 ### `ARNIKA_PSK` Rotation
 
@@ -422,7 +468,10 @@ _unfingerprintable_.
 - [ ] Exactly one peer sets `SERVER_ADDRESS` (the PRIMARY) and the other `LISTEN_ADDRESS` (the
   BACKUP); only the BACKUP's UDP port is reachable
 - [ ] Both peers use the **same `INTERVAL`**
-- [ ] `CERTIFICATE`, `PRIVATE_KEY`, and `CA_CERTIFICATE` are configured where the **KMS** requires
+- [ ] Both peers use the same `KMS_PROTOCOL` (`etsi014` or `skip`)
+- [ ] When `KMS_PROTOCOL=skip`, `SKIP_REMOTE_SYSTEM_ID` is set to the peer's KP identifier
+- [ ] When `KMS_PROTOCOL=skip`, `KMS_URL` is the KP base URL and uses `https://`
+- [ ] `CERTIFICATE`, `PRIVATE_KEY`, and `CA_CERTIFICATE` are configured where the **KMS / KP** requires
   client-certificate authentication (these do not apply to the inter-peer channel)
 - [ ] For the MikroTik key writer: `MIKROTIK_CA_CERTIFICATE` is set, `MIKROTIK_TLS_INSECURE` is
   **not** enabled, and the router account is restricted to writing the peer PSK
