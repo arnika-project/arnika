@@ -239,6 +239,7 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 | [`docs/`](docs/) | One document per key reader / key writer backend |
 | [`CODEFLOW.md`](CODEFLOW.md) | The inter-peer key exchange protocol, step by step |
 | [`KMS.md`](KMS.md) | KMS simulators: doronicum, and the deprecated bundled one |
+| [`docs/skip.md`](docs/skip.md) | The SKIP key reader (`draft-singh-skip-00`) |
 | [`SECURITY.md`](SECURITY.md) | Security policy, threat scope, deployment checklist |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Contribution guidelines |
 | [`INSTALL.md`](INSTALL.md) | Step-by-step deployment guide: Ubuntu, build from source, systemd, two peers |
@@ -308,14 +309,14 @@ CGO_ENABLED=0 GOEXPERIMENT=runtimesecret GOFIPS140=off go build -trimpath -ldfla
 
 The result is a single binary `arnika` located in the new created subdirecory `build` (`build/arnika`).
 
-`make build` selects the **netlink** key writer plus the KMS key reader, both chosen at
+`make build` selects the **netlink** key writer plus the QKD key reader, both chosen at
 compile time via build tags, one tag per family:
 
 ```bash
 make build                                             # all defaults: netlink + kms + pqc-hpke
 make build-netlink                                     # netlink writer (explicit)
 make build-mikrotik                                    # MikroTik RouterOS REST API writer
-make build-pqc-only                                    # qkd_none: no KMS client, 40 % smaller
+make build-pqc-only                                    # qkd_none: no QKD client, 40 % smaller
 make build-fips                                        # FIPS 140-3 mode, validated Go Cryptographic Module v1.0.0
 make build BUILD_TAGS="wireguard_mikrotik qkd_none"    # long form, any combination
 ```
@@ -497,48 +498,50 @@ start without them.
 > keeps its own NAT mapping open while it waits for an ACK; the WireGuard tunnel behind that NAT
 > still needs `PersistentKeepalive` on the PRIMARY's side.
 
-## Key reader — QKD / KMS (ETSI GS QKD 014)
+## Key reader — QKD / KMS (ETSI GS QKD 014 or SKIP)
 
 | Variable | Required | Default | Description |
 | --- | --- | --- | --- |
-| `KMS_URL` | Conditional | — | Required when QKD is active. KMS endpoint naming the **other** peer's SAE, as ETSI GS QKD 014 defines the paths, e.g. `https://kms.example:8443/api/v1/keys/CONSB` on the peer that is SAE `CONSA`. Ignored in `MODE=PqcOnly`; in `qkd_none` builds it must be unset unless that mode is used |
-| `KMS_HTTP_TIMEOUT` | ➖ | `10s` | HTTP timeout for one KMS request attempt. Must be positive. A request including all its retries is also capped at `INTERVAL` |
-| `KMS_BACKOFF_MAX_RETRIES` | ➖ | `5` | Retry attempts per failed KMS request. Must not be negative; `0` means a single attempt |
-| `KMS_BACKOFF_BASE_DELAY` | ➖ | `100ms` | First backoff delay; grows exponentially per retry |
-| `KMS_RETRY_INTERVAL` | ➖ | `INTERVAL / 2` | Wait before the PRIMARY asks the KMS again after a failed request, within the same `INTERVAL` |
-| `CERTIFICATE` | ➖* | _(none)_ | Client certificate presented to the **KMS** |
+| `KMS_PROTOCOL` | ➖ | `etsi014` | `etsi014` or `skip` (case-insensitive). Must match on both peers |
+| `SKIP_REMOTE_SYSTEM_ID` | Conditional | — | Required when `KMS_PROTOCOL=skip` and QKD is active. The peer's KP identifier. Ignored for `etsi014` and `MODE=PqcOnly` |
+| `KMS_URL` | Conditional | — | Required when QKD is active. For ETSI GS QKD 014, the endpoint naming the **other** peer's SAE, e.g. `https://kms.example:8443/api/v1/keys/CONSB`. For SKIP, the KP **base URL without `/key`**, e.g. `https://kp.example.com:8200`. Use HTTPS in production. Ignored in `MODE=PqcOnly`; in `qkd_none` builds it must be unset unless that mode is used |
+| `KMS_HTTP_TIMEOUT` | ➖ | `10s` | HTTP timeout for one KMS / KP request attempt. Must be positive. A request including all its retries is also capped at `INTERVAL` |
+| `KMS_BACKOFF_MAX_RETRIES` | ➖ | `5` | Retry attempts per failed KMS / KP request. Must not be negative; `0` means a single attempt |
+| `KMS_BACKOFF_BASE_DELAY` | ➖ | `100ms` | First backoff delay; must be positive; grows exponentially per retry |
+| `KMS_RETRY_INTERVAL` | ➖ | `INTERVAL / 2` | Wait before the PRIMARY asks the KMS / KP again after a failed request, within the same `INTERVAL` |
+| `CERTIFICATE` | ➖* | _(none)_ | Client certificate presented to the **KMS / KP** |
 | `PRIVATE_KEY` | ➖* | _(none)_ | Private key for `CERTIFICATE` |
-| `CA_CERTIFICATE` | ➖* | _(none)_ | CA bundle used to verify the **KMS** certificate |
+| `CA_CERTIFICATE` | ➖* | _(none)_ | CA bundle used to verify the **KMS / KP** certificate |
 
 > [!NOTE]
 > \* These three are **all-or-nothing**: set all three for client-certificate authentication, or
-> none of them for a plain HTTPS client that validates the KMS against the system root store
+> none of them for a plain HTTPS client that validates the KMS / KP against the system root store
 > (TLS 1.2 minimum). Setting only some of them is a startup error. When all three are set,
-> `CA_CERTIFICATE` _replaces_ the system roots, so the KMS certificate must be issued by that CA.
+> `CA_CERTIFICATE` _replaces_ the system roots, so the KMS / KP certificate must be issued by that CA.
 > Unreadable files, or a `CA_CERTIFICATE` without a PEM certificate, abort startup.
 >
-> They apply to the KMS connection **only** — the inter-peer channel is not TLS and does not use
+> They apply to the KMS / KP connection **only** — the inter-peer channel is not TLS and does not use
 > them; it is protected by `ARNIKA_PSK`.
 >
-> The KMS client honours the standard `http_proxy` / `https_proxy` / `no_proxy` environment
+> The KMS / KP client honours the standard `http_proxy` / `https_proxy` / `no_proxy` environment
 > variables.
 
-### TLS to the KMS: TLS 1.3 with post-quantum key exchange
+### TLS to the KMS / KP: TLS 1.3 with post-quantum key exchange
 
-The KMS client uses Go's TLS defaults with TLS 1.2 as the minimum, so nothing needs configuring:
+The KMS / KP client uses Go's TLS defaults with TLS 1.2 as the minimum, so nothing needs configuring:
 
-- **TLS 1.3 first**, with a post-quantum hybrid key exchange (ML-KEM, FIPS 203) whenever the KMS
+- **TLS 1.3 first**, with a post-quantum hybrid key exchange (ML-KEM, FIPS 203) whenever the KMS / KP
   offers one: `X25519MLKEM768` (offered first), `SecP256r1MLKEM768` and `SecP384r1MLKEM1024`
   (CNSA 2.0). These are the groups [doronicum](https://github.com/arnika-project/doronicum)
   offers, and against doronicum Arnika negotiates `TLS 1.3 TLS_AES_128_GCM_SHA256 X25519MLKEM768`.
-- **TLS 1.2 fallback** for a KMS without TLS 1.3, with ECDHE. TLS 1.2 has no post-quantum key
+- **TLS 1.2 fallback** for a KMS / KP without TLS 1.3, with ECDHE. TLS 1.2 has no post-quantum key
   exchange.
 - **ML-DSA client certificates** (FIPS 204, e.g. `qkdpki setup … --key mldsa65`) work with TLS 1.3
-  only; a TLS 1.2 KMS fails the handshake. The FIPS build cannot load them (see
+  only; a TLS 1.2 KMS / KP fails the handshake. The FIPS build cannot load them (see
   [SECURITY.md](SECURITY.md#fips-140-3-mode)).
-- Not offered: pure `MLKEM1024`; a KMS that accepts only that group fails the handshake.
-- A KMS that offers only classical groups (`X25519`, `P-256`, `P-384`) or only TLS 1.2 is accepted
-  without a warning. To see what was negotiated, check the KMS side: doronicum logs it in each
+- Not offered: pure `MLKEM1024`; a KMS / KP that accepts only that group fails the handshake.
+- A KMS / KP that offers only classical groups (`X25519`, `P-256`, `P-384`) or only TLS 1.2 is accepted
+  without a warning. To see what was negotiated, check the KMS / KP side: doronicum logs it in each
   `[DEBUG] [TLS]` line with `DEBUG=true`, and `qkdpki check` prints it.
 
 ## Key reader — PQC
@@ -553,7 +556,7 @@ The KMS client uses Go's TLS defaults with TLS 1.2 as the minimum, so nothing ne
 
 These settings choose between the readers **compiled into** the binary. The QKD
 reader is selected by build tag (`qkd_kms` / `qkd_none`), and a `MODE` that
-demands a reader the binary does not have is rejected at startup. A `qkd_none` build carries no KMS client at all, which
+demands a reader the binary does not have is rejected at startup. A `qkd_none` build carries no KMS / KP client at all, which
 makes it about 40 % smaller, exchanges no `key_id`, and rotates the PSK once per
 PQC round instead. See [`KEYCONTROL.md`](KEYCONTROL.md).
 

@@ -96,6 +96,8 @@ func TestParse(t *testing.T) {
 		CACertificate:          "",
 		ArnikaPeerTimeout:      time.Millisecond * 500,
 		KMSURL:                 "https://example.com",
+		KMSProtocol:            "etsi014",
+		SKIPRemoteSystemID:     "",
 		KMSHTTPTimeout:         time.Second * 10,
 		KMSBackoffMaxRetries:   5,
 		KMSBackoffBaseDelay:    time.Millisecond * 100,
@@ -285,6 +287,10 @@ func TestValidateKeySources(t *testing.T) {
 		{"PqcOnly ignores a configured KMS URL", Config{KMSURL: "https://kms.example", Mode: "PqcOnly", PQCEnabled: true}, true, false},
 		{"PqcOnly ignores a configured KMS URL without a KMS reader", Config{KMSURL: "https://kms.example", Mode: "PqcOnly", PQCEnabled: true}, false, false},
 		{"PqcOnly requires PQC", Config{Mode: "PqcOnly"}, true, true},
+		{"SKIP with a remote system id", Config{KMSURL: "https://skip.example", KMSProtocol: "skip", SKIPRemoteSystemID: "Bob", Mode: "AtLeastQkdRequired", PQCEnabled: true}, true, false},
+		{"SKIP without a remote system id", Config{KMSURL: "https://skip.example", KMSProtocol: "skip", Mode: "AtLeastQkdRequired", PQCEnabled: true}, true, true},
+		{"SKIP without a remote system id in PqcOnly", Config{KMSURL: "https://skip.example", KMSProtocol: "skip", Mode: "PqcOnly", PQCEnabled: true}, true, false},
+		{"SKIP is ignored by a qkd_none build", Config{KMSProtocol: "skip", SKIPRemoteSystemID: "Bob", Mode: "AtLeastPqcRequired", PQCEnabled: true}, false, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -297,6 +303,98 @@ func TestValidateKeySources(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParse_InvalidKmsBackoffBaseDelay(t *testing.T) {
+	setValidEnv := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("SERVER_ADDRESS", "127.0.0.1:8081")
+		t.Setenv("KMS_URL", "https://example.com")
+		t.Setenv("WIREGUARD_INTERFACE", "wg0")
+		t.Setenv("WIREGUARD_PEER_PUBLIC_KEY", "H9adDtDHXhVzSI4QMScbftvQM49wGjmBT1g6dgynsHc=")
+		t.Setenv("MODE", "AtLeastQkdRequired")
+		t.Setenv("ARNIKA_PSK", testArnikaPSK)
+	}
+
+	for _, value := range []string{"-100ms", "0s"} {
+		t.Run(value, func(t *testing.T) {
+			setValidEnv(t)
+			t.Setenv("KMS_BACKOFF_BASE_DELAY", value)
+			cfg, err := Parse()
+			if err == nil {
+				t.Fatalf("Parse accepted KMS_BACKOFF_BASE_DELAY=%s (config %+v)", value, cfg)
+			}
+			if !strings.Contains(err.Error(), "KMS_BACKOFF_BASE_DELAY") {
+				t.Fatalf("error %q does not mention KMS_BACKOFF_BASE_DELAY", err)
+			}
+		})
+	}
+}
+
+func TestParse_KMSProtocol(t *testing.T) {
+	setValidEnv := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("SERVER_ADDRESS", "127.0.0.1:8081")
+		t.Setenv("KMS_URL", "https://example.com")
+		t.Setenv("WIREGUARD_INTERFACE", "wg0")
+		t.Setenv("WIREGUARD_PEER_PUBLIC_KEY", "H9adDtDHXhVzSI4QMScbftvQM49wGjmBT1g6dgynsHc=")
+		t.Setenv("MODE", "AtLeastQkdRequired")
+		t.Setenv("ARNIKA_PSK", testArnikaPSK)
+	}
+
+	t.Run("defaults to etsi014", func(t *testing.T) {
+		setValidEnv(t)
+		cfg, err := Parse()
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if cfg.KMSProtocol != "etsi014" {
+			t.Fatalf("KMSProtocol = %q, want etsi014", cfg.KMSProtocol)
+		}
+		if cfg.UsesSKIP() {
+			t.Fatal("UsesSKIP() = true for the default protocol")
+		}
+	})
+
+	t.Run("case folds skip", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("KMS_PROTOCOL", "SKIP")
+		t.Setenv("SKIP_REMOTE_SYSTEM_ID", "Bob")
+		cfg, err := Parse()
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if cfg.KMSProtocol != "skip" {
+			t.Fatalf("KMSProtocol = %q, want skip", cfg.KMSProtocol)
+		}
+		if !cfg.UsesSKIP() {
+			t.Fatal("UsesSKIP() = false for KMS_PROTOCOL=SKIP")
+		}
+		if cfg.SKIPRemoteSystemID != "Bob" {
+			t.Fatalf("SKIPRemoteSystemID = %q, want Bob", cfg.SKIPRemoteSystemID)
+		}
+	})
+
+	t.Run("the etsi014 value is accepted", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("KMS_PROTOCOL", "ETSI014")
+		t.Setenv("SKIP_REMOTE_SYSTEM_ID", "ignored")
+		cfg, err := Parse()
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if cfg.UsesSKIP() {
+			t.Fatal("UsesSKIP() = true for KMS_PROTOCOL=ETSI014")
+		}
+	})
+
+	t.Run("an unknown protocol is fatal", func(t *testing.T) {
+		setValidEnv(t)
+		t.Setenv("KMS_PROTOCOL", "cisco")
+		if _, err := Parse(); err == nil {
+			t.Fatal("expected Parse to reject an unknown KMS_PROTOCOL")
+		}
+	})
 }
 
 func TestParse_PQCKeyAge(t *testing.T) {
