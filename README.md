@@ -228,6 +228,12 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 
 `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. There is no FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every release binary is a static build. [`ci/release.sh`](ci/release.sh) builds the same archives locally.
 
+Releases after v2.0.0 also ship a CycloneDX SBOM for each archive, under the same name with `.cdx.json` instead of `.tar.gz`: the Go modules in that binary, their licenses and the Go standard library version. Archives and SBOMs carry a signed build provenance attestation; check a downloaded file with the [GitHub CLI](https://cli.github.com/):
+
+```bash
+gh attestation verify arnika-<version>-<os>-<arch>.tar.gz --repo arnika-project/arnika
+```
+
 ---
 
 # Documentation

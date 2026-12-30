@@ -8,7 +8,7 @@ on:
         required: true
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   security-check:
@@ -46,8 +46,13 @@ jobs:
       - name: Install govulncheck
         run: go install golang.org/x/vuln/cmd/govulncheck@latest
 
+      # Tags: the variants in ci/release.sh.
       - name: Run govulncheck (security scan)
-        run: govulncheck ./...
+        run: |
+          for tags in "" qkd_none wireguard_mikrotik; do
+            echo "-> govulncheck (tags: ${tags:-none})"
+            govulncheck -tags "$tags" ./...
+          done
 
       - name: Generate go list
         run: go list -json -m all > go.list
@@ -62,6 +67,10 @@ jobs:
     name: Build & release
     needs: security-check
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # tag and release
+      id-token: write # attestation signature
+      attestations: write
 
     env:
       VERSION: ${{ github.event.inputs.version }}
@@ -81,21 +90,28 @@ jobs:
       - name: Verify Go version
         run: go version
 
-      - name: Create and push tag
+      - name: Check that the tag is new
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
           if git rev-parse "$TAG" >/dev/null 2>&1; then
             echo "Tag $TAG already exists"
             exit 1
           fi
 
+      # Built and attested before the tag is pushed, so a failure leaves no tag to clean up.
+      - name: Build the release archives and SBOMs
+        run: ci/release.sh "$TAG"
+
+      - name: Attest the build provenance of the archives and SBOMs
+        uses: actions/attest@v4
+        with:
+          subject-checksums: dist/SHA256SUMS
+
+      - name: Create and push tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git tag "$TAG"
           git push origin "$TAG"
-
-      - name: Build the release archives
-        run: ci/release.sh "$TAG"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
@@ -113,11 +129,12 @@ jobs:
             | `arnika-fips-${{ env.TAG }}-<os>-<arch>.tar.gz` | the default build with the CMVP-validated Go Cryptographic Module v1.0.0 in FIPS 140-3 mode ([SECURITY.md](https://github.com/arnika-project/arnika/blob/main/SECURITY.md#fips-140-3-mode)) |
 
             `<os>-<arch>`: `linux-amd64`, `linux-arm64`, `darwin-amd64`, `darwin-arm64`. No FreeBSD build: the WireGuard library's FreeBSD backend needs cgo, and every binary here is a static build.
-            Checksums: `sha256sum -c --ignore-missing SHA256SUMS`. Getting started: [QUICKSTART.md](https://github.com/arnika-project/arnika/blob/main/QUICKSTART.md).
+            Checksums: `sha256sum -c --ignore-missing SHA256SUMS`. Build provenance: `gh attestation verify <file> --repo arnika-project/arnika`. SBOM (CycloneDX) of each archive: the `.cdx.json` file of the same name. Getting started: [QUICKSTART.md](https://github.com/arnika-project/arnika/blob/main/QUICKSTART.md).
 
             Built with **Go 1.27**; every dependency passed `go mod verify` and `govulncheck`.
           files: |
             dist/*.tar.gz
+            dist/*.cdx.json
             dist/SHA256SUMS
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
