@@ -35,7 +35,7 @@ release before reporting a vulnerability.
 
 | Version       | Supported           |
 |---------------|---------------------|
-| latest (main) | ✅ Yes              |
+| v2.x (latest) | ✅ Yes              |
 | v1.x          | ✅ Yes              |
 | < v1.x        | ❌ No               |
 
