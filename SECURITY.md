@@ -481,7 +481,7 @@ _unfingerprintable_.
 - [ ] `ARNIKA_PSK` rotation is scheduled for long-lived deployments
 - [ ] The deprecated KMS mock (`tools/mock.go`) is **not** deployed or reachable in production
 - [ ] WireGuard `INTERVAL` and Arnika `INTERVAL` are aligned (recommended: `120s`)
-- [ ] Go version `>= 1.27.4` (the `go.mod` minimum) is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
+- [ ] Go version `>= 1.27.5` (the `go.mod` minimum) is used, with `GOEXPERIMENT=runtimesecret` set for every `go` command
   (required by the `runtime/secret` memory hardening; the `Makefile` sets it already)
 - [ ] Where FIPS 140-3 is required: `arnika-fips` is deployed and its startup line reads `FIPS 140-3 Mode: on, Go Cryptographic Module v1.0.0`
 - [ ] Dependency integrity is verified via `go.sum` before building from source

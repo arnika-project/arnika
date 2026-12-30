@@ -17,6 +17,7 @@ jobs:
     env:
       VERSION: ${{ github.event.inputs.version }}
       TAG: v${{ github.event.inputs.version }}
+      GOEXPERIMENT: runtimesecret # Arnika imports runtime/secret; without it no package loads
 
     steps:
       - name: Checkout
@@ -28,6 +29,28 @@ jobs:
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+
+      # All checks run before the tag is pushed, so a failure leaves nothing to clean up.
+      - name: Check that go.mod and go.sum are tidy
+        run: go mod tidy -diff
+
+      - name: Verify dependency checksums
+        run: go mod verify
+
+      # Tags: the variants in ci/release.sh.
+      - name: Run govulncheck (security scan)
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          for tags in "" qkd_none wireguard_mikrotik; do
+            echo "-> govulncheck (tags: ${tags:-none})"
+            govulncheck -tags "$tags" ./...
+          done
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test -v -race ./...
 
       - name: Create and push tag
         run: |

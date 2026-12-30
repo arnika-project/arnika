@@ -1,6 +1,6 @@
 module github.com/arnika-project/arnika
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/containernetworking/plugins v1.10.0

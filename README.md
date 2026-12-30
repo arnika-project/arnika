@@ -23,7 +23,9 @@ Arnika integrates with WireGuard to establish quantum-resistant VPN connections,
 
 Arnika v1.x has been developed in scope of EU **EUROQCI** / **QCI-CAT** research program for the Use-Case **HSM BACKUP USING QKD** - <https://qci-cat.at/hsm-backup-using-qkd>
 
-As of Q2/2026, **Arnika** is actively maintained and supported by [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), and its recent versions are being developed together with the community and various contributors.
+**Arnika** is an independent open-source project, maintained by individual maintainers and the community.
+
+Since Q2/2026, [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) has been one of the contributors to **Arnika**. Releases and roadmap are decided by the maintainers.
 
 For commercial support or custom extensions for **Arnika**, please contact [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) - <quantum@xbc-digital.com>.
 
@@ -175,7 +177,7 @@ To run QKD-only, set `PQC_ENABLED=false` **and** a `MODE` that does not require 
 
 ## golang version
 
-Go **1.27.4 or newer** is required (see `go.mod`).
+Go **1.27.5 or newer** is required (see `go.mod`).
 
 > [!IMPORTANT]
 > Arnika uses the `runtime/secret` package for memory hardening, which is gated behind a Go
@@ -249,13 +251,13 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 
 # Install golang
 
-Arnika requires **Go 1.27.4+** (the `go` directive in `go.mod`). Distribution packages are usually older than that, so install the
+Arnika requires **Go 1.27.5+** (the `go` directive in `go.mod`). Distribution packages are usually older than that, so install the
 official toolchain from [go.dev/dl](https://go.dev/dl/):
 
 ## Ubuntu / Debian (amd64)
 
 ```bash
-GOVER=1.27.4            # or any newer release
+GOVER=1.27.5            # or any newer release
 curl -fsSLO https://go.dev/dl/go${GOVER}.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go${GOVER}.linux-amd64.tar.gz
 export PATH=/usr/local/go/bin:$PATH
@@ -263,7 +265,7 @@ export PATH=/usr/local/go/bin:$PATH
 
 ```shell
 $ go version
-go version go1.27.4 linux/amd64
+go version go1.27.5 linux/amd64
 ```
 
 > [!CAUTION]
@@ -274,7 +276,7 @@ go version go1.27.4 linux/amd64
 > $ go version
 > go version go1.18.1 linux/amd64
 > $ make build
-> /home/arnika/arnika/go.mod:3: invalid go version '1.27.4': must match format 1.23
+> /home/arnika/arnika/go.mod:3: invalid go version '1.27.5': must match format 1.23
 > ```
 
 ---
@@ -621,7 +623,7 @@ The initial **Arnika** prototype and earlier versions were developed within the 
 
 ## XBC Digital GmbH (XBC)
 
-In Q2 2026, the people behind **Arnika** moved to [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), where the **Arnika project** is now actively maintained, supported and recent versions are being developed.
+In Q2 2026, some of the people behind **Arnika** moved to [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), which has contributed to the project since then.
 
 ## WireGuard project
 
