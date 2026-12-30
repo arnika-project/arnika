@@ -23,7 +23,9 @@ Arnika integrates with WireGuard to establish quantum-resistant VPN connections,
 
 Arnika v1.x has been developed in scope of EU **EUROQCI** / **QCI-CAT** research program for the Use-Case **HSM BACKUP USING QKD** - <https://qci-cat.at/hsm-backup-using-qkd>
 
-As of Q2/2026, **Arnika** is actively maintained and supported by [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), and its recent versions are being developed together with the community and various contributors.
+**Arnika** is an independent open-source project, maintained by individual maintainers and the community.
+
+Since Q2/2026, [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) has been one of the contributors to **Arnika**. Releases and roadmap are decided by the maintainers.
 
 For commercial support or custom extensions for **Arnika**, please contact [XBC Digital GmbH](https://xbc-digital.com/quantum-communication) - <quantum@xbc-digital.com>.
 
@@ -621,7 +623,7 @@ The initial **Arnika** prototype and earlier versions were developed within the 
 
 ## XBC Digital GmbH (XBC)
 
-In Q2 2026, the people behind **Arnika** moved to [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), where the **Arnika project** is now actively maintained, supported and recent versions are being developed.
+In Q2 2026, some of the people behind **Arnika** moved to [XBC Digital GmbH](https://xbc-digital.com/quantum-communication), which has contributed to the project since then.
 
 ## WireGuard project
 
