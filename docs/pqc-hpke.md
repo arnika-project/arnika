@@ -291,7 +291,7 @@ darwin targets — it depends on nothing platform-bound.
 make build
 ```
 
-Go **1.27.4 or newer** (the `go` directive in `go.mod`) is required, and every `go` command needs
+Go **1.27.5 or newer** (the `go` directive in `go.mod`) is required, and every `go` command needs
 `GOEXPERIMENT=runtimesecret`:
 
 ```bash

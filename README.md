@@ -175,7 +175,7 @@ To run QKD-only, set `PQC_ENABLED=false` **and** a `MODE` that does not require 
 
 ## golang version
 
-Go **1.27.4 or newer** is required (see `go.mod`).
+Go **1.27.5 or newer** is required (see `go.mod`).
 
 > [!IMPORTANT]
 > Arnika uses the `runtime/secret` package for memory hardening, which is gated behind a Go
@@ -249,13 +249,13 @@ Each [release](https://github.com/arnika-project/arnika/releases) ships static b
 
 # Install golang
 
-Arnika requires **Go 1.27.4+** (the `go` directive in `go.mod`). Distribution packages are usually older than that, so install the
+Arnika requires **Go 1.27.5+** (the `go` directive in `go.mod`). Distribution packages are usually older than that, so install the
 official toolchain from [go.dev/dl](https://go.dev/dl/):
 
 ## Ubuntu / Debian (amd64)
 
 ```bash
-GOVER=1.27.4            # or any newer release
+GOVER=1.27.5            # or any newer release
 curl -fsSLO https://go.dev/dl/go${GOVER}.linux-amd64.tar.gz
 sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go${GOVER}.linux-amd64.tar.gz
 export PATH=/usr/local/go/bin:$PATH
@@ -263,7 +263,7 @@ export PATH=/usr/local/go/bin:$PATH
 
 ```shell
 $ go version
-go version go1.27.4 linux/amd64
+go version go1.27.5 linux/amd64
 ```
 
 > [!CAUTION]
@@ -274,7 +274,7 @@ go version go1.27.4 linux/amd64
 > $ go version
 > go version go1.18.1 linux/amd64
 > $ make build
-> /home/arnika/arnika/go.mod:3: invalid go version '1.27.4': must match format 1.23
+> /home/arnika/arnika/go.mod:3: invalid go version '1.27.5': must match format 1.23
 > ```
 
 ---
