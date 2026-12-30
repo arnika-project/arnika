@@ -57,6 +57,28 @@ jobs:
           GODEBUG: fips140=only # any algorithm outside the module's approved mode fails
         run: go test -count=1 ./...
 
+  govulncheck:
+    name: Vulnerability scan
+    runs-on: ubuntu-latest
+    env:
+      GOEXPERIMENT: runtimesecret
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run govulncheck
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@latest
+          for tags in "" qkd_none wireguard_mikrotik wireguard_netlink_netns; do
+            echo "-> govulncheck (tags: ${tags:-none})"
+            govulncheck -tags "$tags" ./...
+          done
+
   e2e:
     name: End-to-end container lab (${{ matrix.kms }}, ${{ matrix.protocol }})
     runs-on: ubuntu-latest
